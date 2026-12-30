@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { ResetView } from "@/components/auth/reset-view";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Reset password",
-  description: "Choose a new password for your account.",
+  description: "Choose a new password for your Space account.",
+  alternates: { canonical: "/reset-password" },
+  robots: { index: false, follow: false },
 };
 
 export default async function ResetPasswordPage({

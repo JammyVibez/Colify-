@@ -1,11 +1,13 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { getAuthConfig } from "@/lib/coolify";
 import { getSession } from "@/lib/session";
 import { LoginView } from "@/components/auth/login-view";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Sign in",
-  description: "Sign in to your Space account.",
+  description: "Sign in to your Space account and deploy apps, databases, and previews.",
+  alternates: { canonical: "/login" },
 };
 
 export const dynamic = "force-dynamic";

@@ -398,12 +398,14 @@ export function SettingsView({ teamName, session, initialProfile }: Props) {
             </div>
 
             <div className="mt-5 space-y-3">
-              <div className="rounded-xl border border-border bg-surface-1 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Github className="size-4" />
+              <div className="min-w-0 rounded-xl border border-border bg-surface-1 p-4">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Github className="size-4 shrink-0" />
                   <p className="text-[13px] font-medium">GitHub</p>
                   {profile?.github.connected ? (
-                    <Badge variant="success">Connected{profile.github.username ? ` as ${profile.github.username}` : ""}</Badge>
+                    <Badge variant="success" className="max-w-full truncate">
+                      Connected{profile.github.username ? ` as ${profile.github.username}` : ""}
+                    </Badge>
                   ) : (
                     <Badge variant="outline">Not connected</Badge>
                   )}
@@ -412,7 +414,7 @@ export function SettingsView({ teamName, session, initialProfile }: Props) {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="ml-auto"
+                      className="ml-auto shrink-0"
                       onClick={() => void disconnectGithub()}
                       disabled={githubBusy}
                     >
@@ -440,8 +442,9 @@ export function SettingsView({ teamName, session, initialProfile }: Props) {
                     ) : (
                       <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
                         One-click GitHub OAuth is not configured. Add{" "}
-                        <code className="font-mono text-[11px]">SPACE_GITHUB_CLIENT_ID</code> and{" "}
-                        <code className="font-mono text-[11px]">SPACE_GITHUB_CLIENT_SECRET</code> on the backend.
+                        <code className="break-all font-mono text-[11px]">SPACE_GITHUB_CLIENT_ID</code> and{" "}
+                        <code className="break-all font-mono text-[11px]">SPACE_GITHUB_CLIENT_SECRET</code> on the
+                        backend.
                       </div>
                     )}
                     <details className="rounded-lg border border-border bg-card px-3 py-2">

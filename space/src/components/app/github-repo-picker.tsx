@@ -78,6 +78,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
   const [loadingRepos, setLoadingRepos] = React.useState(false);
   const [loadingRepo, setLoadingRepo] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [needsReconnect, setNeedsReconnect] = React.useState(false);
 
   const loadRepositories = React.useCallback(async () => {
     setLoadingRepos(true);
@@ -87,8 +88,13 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
       const body = (await res.json()) as { repositories?: GithubRepository[]; message?: string; error?: string };
       if (!res.ok) throw new Error(body.message || body.error || "Could not load your repositories.");
       setRepositories(body.repositories ?? []);
+      setNeedsReconnect(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load your repositories.");
+      const message = err instanceof Error ? err.message : "Could not load your repositories.";
+      setError(message);
+      if (/rejected|unauthorized|token|401|403/i.test(message)) {
+        setNeedsReconnect(true);
+      }
     } finally {
       setLoadingRepos(false);
     }
@@ -105,6 +111,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
         oauth_available: Boolean(body.oauth_available),
         oauth_redirect_uri: body.oauth_redirect_uri ?? null,
       });
+      setNeedsReconnect(false);
       if (body.connected) void loadRepositories();
     } catch {
       // Keep the manual repository URL option when GitHub status fails.
@@ -152,6 +159,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
         oauth_redirect_uri: prev?.oauth_redirect_uri ?? null,
       }));
       setToken("");
+      setNeedsReconnect(false);
       await loadRepositories();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not connect GitHub.");
@@ -174,6 +182,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
       setRepositories([]);
       setSelected(null);
       setBranch("");
+      setNeedsReconnect(false);
     } finally {
       setBusy(false);
     }
@@ -226,25 +235,27 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
   );
 
   return (
-    <div className="mb-5 rounded-xl border border-border bg-surface-1 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex size-7 items-center justify-center rounded-lg border border-border bg-surface-2">
+    <div className="mb-5 min-w-0 overflow-hidden rounded-xl border border-border bg-surface-1 p-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
           <Github className="size-3.5" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-[13px] font-medium">GitHub</p>
-          <p className="text-[11.5px] text-muted-foreground">
-            {status?.connected
+          <p className="truncate text-[11.5px] text-muted-foreground">
+            {status?.connected && !needsReconnect
               ? `Connected as ${status.username ?? "GitHub user"}. Pick a public or private repository.`
-              : "Connect GitHub to pick a repository in one click."}
+              : needsReconnect
+                ? "GitHub needs to be reconnected before repositories can load."
+                : "Connect GitHub to pick a repository in one click."}
           </p>
         </div>
-        {status?.connected && (
+        {status?.connected && !needsReconnect && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="ml-auto"
+            className="ml-auto shrink-0"
             onClick={() => void disconnect()}
             disabled={busy || disabled}
           >
@@ -254,13 +265,20 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
         )}
       </div>
 
-      {error && <p className="mt-3 text-[12px] text-foreground dark:text-foreground">{error}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="mt-3 break-words rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] leading-relaxed text-foreground"
+        >
+          {error}
+        </p>
+      )}
 
       {status === null && (
         <p className="mt-3 text-[12px] text-muted-foreground">Checking GitHub connection...</p>
       )}
 
-      {status && !status.connected && (
+      {status && (!status.connected || needsReconnect) && (
         <div className="mt-3 space-y-3">
           {status.oauth_available ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -280,9 +298,9 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
           ) : (
             <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
               One-click GitHub OAuth is not configured on this instance. A platform admin can add{" "}
-              <code className="font-mono text-[11px]">SPACE_GITHUB_CLIENT_ID</code> and{" "}
-              <code className="font-mono text-[11px]">SPACE_GITHUB_CLIENT_SECRET</code>. Until then, use a personal
-              access token.
+              <code className="break-all font-mono text-[11px]">SPACE_GITHUB_CLIENT_ID</code> and{" "}
+              <code className="break-all font-mono text-[11px]">SPACE_GITHUB_CLIENT_SECRET</code>. Until then, use a
+              personal access token.
             </div>
           )}
 
@@ -318,16 +336,16 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
         </div>
       )}
 
-      {status?.connected && (
+      {status?.connected && !needsReconnect && (
         <div className="mt-3 space-y-3">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search repositories"
-                className="pl-8 text-[13px]"
+                className="w-full min-w-0 pl-8 text-[13px]"
                 disabled={disabled}
               />
             </div>
@@ -335,6 +353,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
               type="button"
               variant="secondary"
               size="sm"
+              className="shrink-0"
               onClick={() => void loadRepositories()}
               disabled={loadingRepos || disabled}
             >
@@ -342,7 +361,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
             </Button>
           </div>
 
-          <div className="max-h-56 overflow-y-auto rounded-lg border border-border bg-card">
+          <div className="max-h-56 overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border border-border bg-card">
             {loadingRepos && (
               <p className="px-3 py-4 text-center text-[12px] text-muted-foreground">Loading repositories...</p>
             )}
@@ -359,7 +378,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
                     onClick={() => void pickRepository(repo)}
                     disabled={disabled || loadingRepo !== null}
                     className={cn(
-                      "flex w-full items-center gap-2 border-b border-border px-3 py-2.5 text-left last:border-b-0 transition-colors",
+                      "flex w-full min-w-0 items-center gap-2 border-b border-border px-3 py-2.5 text-left last:border-b-0 transition-colors",
                       active ? "bg-primary/[0.09]" : "hover:bg-surface-2",
                     )}
                   >
@@ -389,9 +408,9 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
           </div>
 
           {selected && (
-            <div className="grid gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-[1fr_auto] sm:items-end">
-              <div className="space-y-1.5">
-                <Label htmlFor="github-branch" className="text-[12px]">
+            <div className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="github-branch" className="block truncate text-[12px]" title={selected.full_name}>
                   Branch for {selected.full_name}
                 </Label>
                 <select
@@ -399,7 +418,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
                   value={branch}
                   onChange={(e) => changeBranch(e.target.value)}
                   disabled={disabled}
-                  className="h-9 w-full rounded-lg border border-input bg-surface-1 px-3 text-[13px] outline-none focus-visible:border-primary/60"
+                  className="h-9 w-full min-w-0 rounded-lg border border-input bg-surface-1 px-3 text-[13px] outline-none focus-visible:border-primary/60"
                 >
                   {selected.branches.map((name) => (
                     <option key={name} value={name}>
@@ -408,7 +427,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
                   ))}
                 </select>
               </div>
-              <p className="text-[11.5px] text-muted-foreground">
+              <p className="min-w-0 truncate text-[11.5px] text-muted-foreground">
                 Auto-detected build: <span className="font-mono text-foreground">{selected.build_pack}</span>
               </p>
             </div>

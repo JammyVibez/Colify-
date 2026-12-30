@@ -11,6 +11,21 @@ import { Pricing } from "@/components/marketing/pricing";
 import { FAQ } from "@/components/marketing/faq";
 import { CTASection } from "@/components/marketing/cta";
 import { SiteFooter } from "@/components/marketing/site-footer";
+import { StructuredData } from "@/components/marketing/structured-data";
+import type { Metadata } from "next";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "en_US",
+    title: `${SITE_NAME} — ${SITE_TAGLINE}`,
+    description: SITE_DESCRIPTION,
+    url: SITE_URL,
+  },
+};
 
 export default function LandingPage() {
   return (
@@ -26,6 +41,7 @@ export default function LandingPage() {
         <div className="noise absolute inset-0 opacity-[0.035]" />
       </div>
 
+      <StructuredData />
       <SiteHeader />
       <main>
         <Hero />

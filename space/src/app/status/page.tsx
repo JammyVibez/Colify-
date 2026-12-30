@@ -1,11 +1,16 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Activity, ArrowLeft, CheckCircle2, CircleAlert, Clock3 } from "lucide-react";
 import { getPlatformStatus } from "@/lib/data";
 import { SpaceLogo } from "@/components/logo";
 import { Badge } from "@/components/ui/badge";
 import { formatRelativeTime, humanize } from "@/lib/utils";
 
-export const metadata = { title: "Status" };
+export const metadata: Metadata = {
+  title: "Status",
+  description: "Live health of the Space control plane, database, cache, and deployment queue.",
+  alternates: { canonical: "/status" },
+};
 export const dynamic = "force-dynamic";
 
 export default async function StatusPage() {
