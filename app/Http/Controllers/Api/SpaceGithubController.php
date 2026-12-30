@@ -10,8 +10,11 @@ use App\Support\SpaceGithub;
 use App\Support\SpacePlans;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /**
  * Personal GitHub connection for Space customers. The token stays encrypted and
@@ -27,7 +30,90 @@ class SpaceGithubController extends Controller
         return response()->json([
             'connected' => filled($user->space_github_token),
             'username' => $user->space_github_username,
+            'oauth_available' => $this->oauthConfigured(),
+            'oauth_redirect_uri' => $this->oauthRedirectUri(),
         ]);
+    }
+
+    /**
+     * Start the GitHub OAuth app flow. The state is short-lived and tied to the
+     * signed-in Space user, so the callback cannot connect a token to another account.
+     */
+    public function oauthUrl(Request $request): JsonResponse
+    {
+        if (! $this->oauthConfigured()) {
+            return response()->json([
+                'message' => 'GitHub OAuth is not configured on this Space instance. Add SPACE_GITHUB_CLIENT_ID and SPACE_GITHUB_CLIENT_SECRET.',
+                'code' => 'github_oauth_not_configured',
+            ], 503);
+        }
+
+        $data = $request->validate([
+            'return_to' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $returnTo = $this->safeReturnTo($data['return_to'] ?? null);
+        $state = Str::random(48);
+        Cache::put('space:github:oauth:'.$state, [
+            'user_id' => $request->user()->id,
+            'return_to' => $returnTo,
+        ], now()->addMinutes(10));
+
+        $query = http_build_query([
+            'client_id' => config('space.github.client_id'),
+            'redirect_uri' => $this->oauthRedirectUri(),
+            'scope' => config('space.github.scopes', 'read:user repo'),
+            'state' => $state,
+            'allow_signup' => 'true',
+        ]);
+
+        return response()->json([
+            'url' => 'https://github.com/login/oauth/authorize?'.$query,
+            'state' => $state,
+        ]);
+    }
+
+    public function oauthCallback(Request $request): RedirectResponse
+    {
+        $state = (string) $request->query('state', '');
+        $code = (string) $request->query('code', '');
+        $pending = $state !== '' ? Cache::pull('space:github:oauth:'.$state) : null;
+
+        if (! is_array($pending) || $code === '' || ! $this->oauthConfigured()) {
+            return $this->oauthResult('error', 'The GitHub connection expired. Try again.');
+        }
+
+        $response = Http::asForm()
+            ->acceptJson()
+            ->timeout(15)
+            ->post('https://github.com/login/oauth/access_token', [
+                'client_id' => config('space.github.client_id'),
+                'client_secret' => config('space.github.client_secret'),
+                'code' => $code,
+                'redirect_uri' => $this->oauthRedirectUri(),
+            ]);
+
+        $token = $response->json('access_token');
+        if ($response->failed() || ! is_string($token) || $token === '') {
+            return $this->oauthResult('error', $response->json('error_description') ?: 'GitHub rejected the connection.');
+        }
+
+        $userResponse = $this->github($token)->get(SpaceGithub::API.'/user');
+        if ($userResponse->failed()) {
+            return $this->oauthResult('error', 'GitHub could not read your profile.');
+        }
+
+        $user = User::query()->find($pending['user_id'] ?? null);
+        if (! $user) {
+            return $this->oauthResult('error', 'The Space account no longer exists.');
+        }
+
+        $user->forceFill([
+            'space_github_token' => $token,
+            'space_github_username' => $userResponse->json('login'),
+        ])->save();
+
+        return $this->oauthResult('connected', null, (string) ($pending['return_to'] ?? '/settings'));
     }
 
     public function storeToken(Request $request): JsonResponse
@@ -243,7 +329,36 @@ class SpaceGithubController extends Controller
             $info = SpaceGithub::repository($user->space_github_token, $owner, $repo);
             $branch = $data['branch'] ?? null ?: ($info['default_branch'] ?? 'main');
             $buildPack = $data['build_pack'] ?? null ?: SpaceGithub::detectBuildPack($user->space_github_token, $owner.'/'.$repo, $branch);
+            if ($limit = SpacePlans::enforceFullStack($user, $buildPack)) {
+                return $limit;
+            }
             $name = $data['name'] ?? null ?: strtolower($repo);
+
+            $settings = collect($data)->only([
+                'description',
+                'base_directory',
+                'ports_exposes',
+                'install_command',
+                'build_command',
+                'start_command',
+                'publish_directory',
+                'dockerfile_location',
+                'docker_compose_location',
+                'health_check_path',
+                'watch_paths',
+                'is_static',
+            ])->filter(fn ($value) => $value !== null && $value !== '')->all();
+
+            if ($buildPack === 'railpack') {
+                $detection = SpaceGithub::detectBuildSettings($user->space_github_token, $owner.'/'.$repo, $branch);
+                $settings = array_merge([
+                    'base_directory' => $detection['suggested_root_directory'] ?? null,
+                    'ports_exposes' => isset($detection['suggested_port']) ? (string) $detection['suggested_port'] : null,
+                    'install_command' => $detection['suggested_install_command'] ?? null,
+                    'build_command' => $detection['suggested_build_command'] ?? null,
+                    'start_command' => $detection['suggested_start_command'] ?? null,
+                ], $settings);
+            }
 
             $result = SpaceDeployer::createApplication(
                 user: $user,
@@ -255,20 +370,8 @@ class SpaceGithubController extends Controller
                 name: $name,
                 token: $user->space_github_token,
                 private: (bool) ($info['private'] ?? false),
-                settings: collect($data)->only([
-                    'description',
-                    'base_directory',
-                    'ports_exposes',
-                    'install_command',
-                    'build_command',
-                    'start_command',
-                    'publish_directory',
-                    'dockerfile_location',
-                    'docker_compose_location',
-                    'health_check_path',
-                    'watch_paths',
-                    'is_static',
-                ])->filter(fn ($value) => $value !== null && $value !== '')->all(),
+                settings: $settings,
+                serverUuid: $data['server_uuid'] ?? null,
             );
         } catch (\Throwable $e) {
             return response()->json(['message' => $e->getMessage()], 422);
@@ -281,6 +384,38 @@ class SpaceGithubController extends Controller
             'branch' => $result['branch'],
             'build_pack' => $result['build_pack'],
         ], 201);
+    }
+
+    private function oauthConfigured(): bool
+    {
+        return filled(config('space.github.client_id')) && filled(config('space.github.client_secret'));
+    }
+
+    private function oauthRedirectUri(): string
+    {
+        return (string) (config('space.github.redirect_uri') ?: url('/api/v1/space/github/oauth/callback'));
+    }
+
+    private function safeReturnTo(?string $path): string
+    {
+        if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//')) {
+            return '/settings';
+        }
+
+        return $path;
+    }
+
+    private function oauthResult(string $status, ?string $message = null, string $returnTo = '/settings'): RedirectResponse
+    {
+        $query = [
+            'github' => $status,
+            'return_to' => $this->safeReturnTo($returnTo),
+        ];
+        if (filled($message)) {
+            $query['reason'] = $message;
+        }
+
+        return redirect()->away(rtrim((string) config('space.url'), '/').'/github/connected?'.http_build_query($query));
     }
 
     private function github(string $token): PendingRequest

@@ -248,57 +248,77 @@ final class SpaceGithub
     private static function frameworkFor(array $dependencies, ?array $package, ?array $composer, array $names, ?string $packageManager): array
     {
         $has = fn (string $dependency): bool => in_array($dependency, $dependencies, true);
+        $scripts = is_array($package['scripts'] ?? null) ? $package['scripts'] : [];
+        $hasScript = fn (string $script): bool => isset($scripts[$script]) && is_string($scripts[$script]) && $scripts[$script] !== '';
         $runner = $packageManager === 'pnpm' ? 'pnpm' : ($packageManager === 'yarn' ? 'yarn' : ($packageManager === 'bun' ? 'bun' : 'npm'));
         $install = match ($packageManager) {
             'pnpm' => 'pnpm install --frozen-lockfile',
             'yarn' => 'yarn install --frozen-lockfile',
             'bun' => 'bun install',
-            'npm' => 'npm ci',
+            'npm' => in_array('package-lock.json', $names, true) ? 'npm ci' : 'npm install',
             'composer' => 'composer install --no-dev --optimize-autoloader',
             default => null,
         };
 
         if ($has('next')) {
-            return ['nextjs', 'Next.js', 3000, $install, $runner.' run build', $runner.' run start'];
+            return ['nextjs', 'Next.js', 3000, $install, $hasScript('build') ? $runner.' run build' : null, $hasScript('build') && $hasScript('start') ? $runner.' run start' : null];
         }
         if ($has('nuxt')) {
-            return ['nuxt', 'Nuxt', 3000, $install, $runner.' run build', $runner.' run start'];
+            return ['nuxt', 'Nuxt', 3000, $install, $hasScript('build') ? $runner.' run build' : null, $hasScript('build') && $hasScript('start') ? $runner.' run start' : null];
         }
         if ($has('@remix-run/react')) {
-            return ['remix', 'Remix', 3000, $install, $runner.' run build', $runner.' run start'];
+            return ['remix', 'Remix', 3000, $install, $hasScript('build') ? $runner.' run build' : null, $hasScript('build') && $hasScript('start') ? $runner.' run start' : null];
         }
         if ($has('astro')) {
-            return ['astro', 'Astro', 4321, $install, $runner.' run build', $runner.' run start'];
+            $start = $hasScript('build') && $hasScript('start')
+                ? $runner.' run start'
+                : ($hasScript('build') && $has('@astrojs/node') ? 'node ./dist/server/entry.mjs' : null);
+
+            return ['astro', 'Astro', 4321, $install, $hasScript('build') ? $runner.' run build' : null, $start];
         }
         if ($has('@sveltejs/kit') || $has('svelte')) {
-            return ['sveltekit', 'SvelteKit', 3000, $install, $runner.' run build', $runner.' run start'];
+            $start = $hasScript('build') && $has('@sveltejs/adapter-node')
+                ? 'node build'
+                : ($hasScript('build') && $hasScript('preview') ? $runner.' run preview -- --host 0.0.0.0 --port 3000' : null);
+
+            return ['sveltekit', 'SvelteKit', 3000, $install, $hasScript('build') ? $runner.' run build' : null, $start];
         }
         if ($has('@angular/core')) {
-            return ['angular', 'Angular', 4200, $install, $runner.' run build', null];
+            return ['angular', 'Angular', 4200, $install, $hasScript('build') ? $runner.' run build' : null, null];
         }
         if ($has('vite') || $has('vue')) {
-            return ['vite', 'Vite', 5173, $install, $runner.' run build', null];
+            $build = $hasScript('build') ? $runner.' run build' : null;
+
+            return ['vite', 'Vite', 3000, $install, $build, $build ? 'npx --no-install vite preview --host 0.0.0.0 --port 3000' : null];
         }
         if ($has('@nestjs/core')) {
-            return ['nestjs', 'NestJS', 3000, $install, $runner.' run build', $runner.' run start:prod'];
+            return ['nestjs', 'NestJS', 3000, $install, $hasScript('build') ? $runner.' run build' : null, $hasScript('build') && $hasScript('start:prod') ? $runner.' run start:prod' : null];
         }
         if ($has('express') || $has('fastify') || $has('koa')) {
-            return ['node', 'Node.js', 3000, $install, null, $runner.' run start'];
+            return ['node', 'Node.js', 3000, $install, null, $hasScript('start') ? $runner.' run start' : null];
         }
-        if ($composer !== null && is_array($composer['require'] ?? null) && array_key_exists('laravel/framework', $composer['require'])) {
-            return ['laravel', 'Laravel', 8000, 'composer install --no-dev --optimize-autoloader', 'npm ci && npm run build', 'php artisan serve --host=0.0.0.0 --port=8000'];
-        }
-        if (in_array('artisan', $names, true)) {
-            return ['laravel', 'Laravel', 8000, 'composer install --no-dev --optimize-autoloader', 'npm ci && npm run build', 'php artisan serve --host=0.0.0.0 --port=8000'];
+        if (($composer !== null && is_array($composer['require'] ?? null) && array_key_exists('laravel/framework', $composer['require']))
+            || in_array('artisan', $names, true)) {
+            $frontendBuild = null;
+            if (in_array('package.json', $names, true) && $hasScript('build')) {
+                $frontendInstall = in_array('package-lock.json', $names, true) ? 'npm ci' : 'npm install';
+                $frontendBuild = $frontendInstall.' && npm run build';
+            }
+
+            return ['laravel', 'Laravel', 8000, 'composer install --no-dev --optimize-autoloader', $frontendBuild, 'php artisan serve --host=0.0.0.0 --port=8000'];
         }
         if (in_array('go.mod', $names, true)) {
-            return ['go', 'Go', 8080, 'go mod download', 'go build -o app .', './app'];
+            return ['go', 'Go', 8080, 'go mod download', null, null];
         }
         if (in_array('cargo.toml', $names, true)) {
-            return ['rust', 'Rust', 8080, null, 'cargo build --release', './target/release/app'];
+            return ['rust', 'Rust', 8080, null, null, null];
         }
         if (in_array('requirements.txt', $names, true) || in_array('pyproject.toml', $names, true)) {
-            return ['python', 'Python', 8000, 'pip install -r requirements.txt', null, 'python app.py'];
+            $install = in_array('requirements.txt', $names, true)
+                ? 'pip install -r requirements.txt'
+                : 'pip install .';
+
+            return ['python', 'Python', 8000, $install, null, null];
         }
         if (in_array('index.html', $names, true)) {
             return ['static', 'Static site', 80, null, null, null];

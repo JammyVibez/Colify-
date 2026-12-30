@@ -17,6 +17,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | GitHub OAuth app
+    |--------------------------------------------------------------------------
+    |
+    | Create a GitHub OAuth app with the callback URL
+    | {APP_URL}/api/v1/space/github/oauth/callback. Set the client ID and
+    | secret here so Space customers connect GitHub with one click instead of
+    | creating a personal access token.
+    |
+    */
+
+    'github' => [
+        'client_id' => env('SPACE_GITHUB_CLIENT_ID'),
+        'client_secret' => env('SPACE_GITHUB_CLIENT_SECRET'),
+        'redirect_uri' => env('SPACE_GITHUB_REDIRECT_URI'),
+        'scopes' => 'read:user repo',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Redirect browser UI requests to Space
     |--------------------------------------------------------------------------
     |

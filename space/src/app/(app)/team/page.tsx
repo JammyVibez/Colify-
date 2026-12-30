@@ -56,9 +56,11 @@ export default async function TeamPage() {
             </div>
 
             <dl className="mt-5 space-y-3 border-t border-border/70 pt-4 text-[13px]">
-              <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">Team ID</dt>
-                <dd className="font-mono text-[11.5px]">{team?.uuid || team?.id || "—"}</dd>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="shrink-0 text-muted-foreground">Team ID</dt>
+                <dd className="min-w-0 break-all text-right font-mono text-[11.5px]">
+                  {team?.uuid || team?.id || "—"}
+                </dd>
               </div>
               <div className="flex items-center justify-between">
                 <dt className="text-muted-foreground">Your role</dt>

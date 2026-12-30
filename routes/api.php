@@ -46,6 +46,7 @@ use App\Http\Controllers\Api\SharedEnvironmentVariablesController;
 use App\Http\Controllers\Api\SpaceController;
 use App\Http\Controllers\Api\SpaceGithubController;
 use App\Http\Controllers\Api\SpaceOpsController;
+use App\Http\Controllers\Api\SpaceServersController;
 use App\Http\Controllers\Api\SpaceUsageController;
 use App\Http\Controllers\Api\TagsController;
 use App\Http\Controllers\Api\TeamController;
@@ -61,6 +62,7 @@ Route::group([
 ], function () {
     Route::get('/health', [OtherController::class, 'healthcheck']);
     Route::get('/status', [PlatformStatusController::class, 'show'])->middleware('throttle:60,1');
+    Route::get('/space/github/oauth/callback', [SpaceGithubController::class, 'oauthCallback'])->middleware('throttle:30,1');
 });
 
 Route::post('/feedback', [OtherController::class, 'feedback'])
@@ -108,12 +110,14 @@ Route::group([
     Route::get('/space/ops/live', [SpaceOpsController::class, 'live'])->middleware(['api.ability:read']);
     Route::get('/space/ops/logs/{uuid}', [SpaceOpsController::class, 'logsStream'])->middleware(['api.ability:read']);
     Route::get('/space/github', [SpaceGithubController::class, 'show'])->middleware(['api.ability:read']);
+    Route::post('/space/github/oauth/url', [SpaceGithubController::class, 'oauthUrl'])->middleware(['api.ability:write']);
     Route::post('/space/github/token', [SpaceGithubController::class, 'storeToken'])->middleware(['api.ability:write']);
     Route::delete('/space/github', [SpaceGithubController::class, 'destroy'])->middleware(['api.ability:write']);
     Route::get('/space/github/repositories', [SpaceGithubController::class, 'repositories'])->middleware(['api.ability:read']);
     Route::post('/space/github/deploy', [SpaceGithubController::class, 'deploy'])->middleware(['api.ability:write', 'space.spend-cap']);
     Route::get('/space/github/repositories/{owner}/{repo}', [SpaceGithubController::class, 'repository'])->middleware(['api.ability:read']);
     Route::get('/space/github/repositories/{owner}/{repo}/pulls', [SpaceGithubController::class, 'pulls'])->middleware(['api.ability:read']);
+    Route::post('/space/servers/ssh-key', [SpaceServersController::class, 'sshKey'])->middleware(['api.ability:write']);
     Route::get('/admin/overview', [SpaceController::class, 'adminOverview'])->middleware(['api.ability:read']);
     Route::patch('/admin/users/{id}', [SpaceController::class, 'adminUpdateUser'])->middleware(['api.ability:write']);
     Route::get('/audit-events', [AuditEventsController::class, 'index'])->middleware(['api.ability:read']);

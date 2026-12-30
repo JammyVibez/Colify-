@@ -56,12 +56,12 @@ export default async function ApplicationDetailPage({
         </Button>
       </div>
 
-      <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-4">
+      <div className="mb-7 flex min-w-0 flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-1 items-start gap-4">
           <ResourceIcon type="application" size="lg" />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="truncate text-[26px] font-semibold tracking-[-0.03em] sm:text-[30px]">
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <h1 className="min-w-0 break-anywhere text-[26px] font-semibold tracking-[-0.03em] sm:text-[30px]">
                 {application.name}
               </h1>
               <ResourceStatusBadge status={application.status} />
@@ -88,18 +88,20 @@ export default async function ApplicationDetailPage({
               {application.git_repository && (
                 <span className="flex min-w-0 max-w-full items-center gap-1.5 font-mono">
                   <GitBranch className="size-3 shrink-0" />
-                  <span className="min-w-0 break-all">
+                  <span className="min-w-0 break-anywhere">
                     {application.git_branch || "main"} ·{" "}
                     {application.git_repository.replace(/^https?:\/\/(www\.)?/, "")}
                   </span>
                 </span>
               )}
-              <span>Updated {formatDateTime(application.updated_at ?? application.created_at)}</span>
+              <span className="break-anywhere">
+                Updated {formatDateTime(application.updated_at ?? application.created_at)}
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {deployments[0]?.status === "failed" ? (
             <OneClickRecovery applicationUuid={application.uuid} label="Recover" />
           ) : (

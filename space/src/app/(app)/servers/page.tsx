@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { ArrowUpRight, Globe2, Server as ServerIcon } from "lucide-react";
 import { getServers } from "@/lib/data";
+import { getSession } from "@/lib/session";
 import { ErrorNotice } from "@/components/app/error-notice";
 import { resourceState } from "@/lib/status";
 import { formatRelativeTime } from "@/lib/utils";
 import { PageHeader } from "@/components/app/page-header";
 import { ResourceStatusBadge, StatusDot } from "@/components/app/status-badge";
 import { EmptyState } from "@/components/app/empty-state";
+import { AddCloudServerDialog } from "@/components/app/add-cloud-server-dialog";
 import { Badge } from "@/components/ui/badge";
 
 export const metadata = { title: "Servers" };
 
 export default async function ServersPage() {
-  const { data: servers, ok, error } = await getServers();
+  const [{ data: servers, ok, error }, session] = await Promise.all([getServers(), getSession()]);
   const online = servers.filter((s) => s.is_reachable !== false && resourceState(s.status) !== "stopped").length;
 
   return (
@@ -22,10 +24,19 @@ export default async function ServersPage() {
         title="Servers"
         description="Every host Space manages for you. Docker, proxy, and TLS are handled automatically."
         actions={
-          <Badge variant="outline" className="h-8 gap-1.5 px-3 text-xs">
-            <span className="size-1.5 rounded-full bg-foreground" />
-            {online} of {servers.length} online
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="h-8 gap-1.5 px-3 text-xs">
+              <span className="size-1.5 rounded-full bg-foreground" />
+              {online} of {servers.length} online
+            </Badge>
+            {session.isAdmin ? (
+              <AddCloudServerDialog />
+            ) : (
+              <span className="rounded-xl border border-border bg-surface-1 px-3 py-2 text-[11.5px] text-muted-foreground">
+                Only workspace admins can add servers
+              </span>
+            )}
+          </div>
         }
       />
 
@@ -44,7 +55,7 @@ export default async function ServersPage() {
               <Link
                 key={server.uuid}
                 href={`/servers/${server.uuid}`}
-                className="card-glow group relative overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl transition-all hover:border-primary/35 hover:bg-surface-1"
+                className="card-glow group relative overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-1 hover:shadow-[0_24px_60px_-32px_rgba(0,0,0,0.55)]"
               >
                 <div className="pointer-events-none absolute -right-12 -top-14 size-36 rounded-full bg-primary/10 blur-3xl" />
                 <div className="relative flex items-start justify-between gap-3">

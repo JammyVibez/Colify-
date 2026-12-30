@@ -14,7 +14,7 @@ export default async function ProfilePage() {
       <PageHeader
         eyebrow="Account"
         title="Profile"
-        description="Your activity, streak, XP, and recent deployments."
+        description="Manage your account details, GitHub connection, plan, and deploy activity."
       />
       {profile ? <ProfileView profile={profile} /> : <ErrorNotice message={error} />}
     </div>

@@ -33,6 +33,7 @@ use App\Services\Dns\ManagedDnsRecordCleanup;
 use App\Services\Dns\ResourceDnsRecords;
 use App\Services\DockerImageParser;
 use App\Support\DomainPortOverrides;
+use App\Support\SpaceGithub;
 use App\Support\SpacePlans;
 use App\Support\ValidationPatterns;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -1617,6 +1618,50 @@ class ApplicationsController extends Controller
         return $this->create_application($request, 'dockerimage');
     }
 
+    /**
+     * Fill blank Space deploy fields from the repository so a manual GitHub URL
+     * gets the same port and commands as a repository picked in the wizard.
+     */
+    private function applyDetectedBuildSettings(Request $request): void
+    {
+        $repository = trim((string) $request->input('git_repository'));
+        $repository = preg_replace('~^https?://(www\.)?github\.com/~i', '', $repository) ?? $repository;
+        $repository = preg_replace('~\.git$~i', '', $repository) ?? $repository;
+        $repository = trim($repository, '/');
+
+        if (substr_count($repository, '/') !== 1) {
+            return;
+        }
+
+        try {
+            $detection = SpaceGithub::detectBuildSettings(
+                (string) $request->user()->space_github_token,
+                $repository,
+                (string) ($request->input('git_branch') ?: 'main'),
+            );
+        } catch (\Throwable) {
+            return;
+        }
+
+        $defaults = [
+            'base_directory' => $detection['suggested_root_directory'] ?? null,
+            'ports_exposes' => isset($detection['suggested_port']) ? (string) $detection['suggested_port'] : null,
+            'install_command' => $detection['suggested_install_command'] ?? null,
+            'build_command' => $detection['suggested_build_command'] ?? null,
+            'start_command' => $detection['suggested_start_command'] ?? null,
+        ];
+
+        if (blank($request->input('build_pack')) && filled($detection['suggested_build_pack'] ?? null)) {
+            $request->merge(['build_pack' => $detection['suggested_build_pack']]);
+        }
+
+        foreach ($defaults as $key => $value) {
+            if (blank($request->input($key)) && filled($value)) {
+                $request->merge([$key => $value]);
+            }
+        }
+    }
+
     private function create_application(Request $request, $type)
     {
         $teamId = getTeamIdFromToken();
@@ -1739,9 +1784,20 @@ class ApplicationsController extends Controller
         $isPreserveRepositoryEnabled = $request->boolean('is_preserve_repository_enabled', false);
         $applicationSettings = $this->applicationSettingsFromRequest($request);
 
+        if (SpacePlans::isSpaceAccount($request->user())
+            && $type === 'public'
+            && filled($request->user()->space_github_token)
+            && in_array($request->input('build_pack') ?: 'railpack', ['railpack'], true)
+            && filled($request->git_repository)) {
+            $this->applyDetectedBuildSettings($request);
+        }
+
         $requestedBuildPack = in_array($type, ['public', 'private-gh-app', 'private-gitea-app', 'private-deploy-key'], true)
             ? $request->input('build_pack')
             : $type;
+        if ($limit = SpacePlans::enforceFullStack($request->user(), $requestedBuildPack)) {
+            return $limit;
+        }
         if (($applicationSettings['is_raw_compose_deployment_enabled'] ?? false) && $requestedBuildPack !== 'dockercompose') {
             return response()->json([
                 'message' => 'Validation failed.',

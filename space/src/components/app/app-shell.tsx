@@ -232,7 +232,7 @@ function SidebarContent({
                 <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuContent align="start" collisionPadding={12} className="w-56">
               <DropdownMenuLabel>Workspace</DropdownMenuLabel>
               <DropdownMenuItem asChild>
                 <Link href="/profile" onClick={onNavigate}>
@@ -374,7 +374,7 @@ export function AppShell({
           )}
         </AnimatePresence>
 
-        <div className="lg:pl-[268px]">
+        <div className="min-w-0 lg:pl-[268px]">
           {/* Top bar */}
           <header className="sticky top-0 z-30 border-b border-border/60 bg-background/70 backdrop-blur-xl">
             <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
@@ -392,7 +392,7 @@ export function AppShell({
                 <span className="hidden text-muted-foreground/50 sm:inline">/</span>
                 <span className="truncate text-[13.5px] font-medium">{currentLabel}</span>
                 <span
-                  className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-1 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground"
+                  className="ml-1 hidden shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-1 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground sm:inline-flex"
                   title={live.connected ? "Live updates are connected" : "Reconnecting to live updates"}
                 >
                   <span
@@ -402,7 +402,7 @@ export function AppShell({
                 </span>
               </div>
 
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
@@ -435,7 +435,7 @@ export function AppShell({
                   <TooltipContent>Deploy a new app</TooltipContent>
                 </Tooltip>
 
-                <ThemeToggle className="size-9" />
+                <ThemeToggle className="hidden size-9 sm:inline-flex" />
 
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -452,11 +452,11 @@ export function AppShell({
                         .toUpperCase() || "S"}
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuContent align="end" collisionPadding={12} className="w-56">
                     <DropdownMenuLabel>
-                      <span className="flex items-center gap-1.5">
-                        <SpaceMark className="size-3.5" />
-                        {teamName}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <SpaceMark className="size-3.5 shrink-0" />
+                        <span className="truncate">{teamName}</span>
                       </span>
                     </DropdownMenuLabel>
                     <DropdownMenuItem asChild>
@@ -495,7 +495,7 @@ export function AppShell({
           </header>
 
           {/* Content */}
-          <main className="relative mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <main className="relative mx-auto w-full max-w-[1440px] break-words px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
             <motion.div
               key={pathname}
               initial={{ opacity: 0, y: 10 }}

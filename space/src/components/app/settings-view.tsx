@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProfilePayload } from "@/lib/types";
+import { openGithubOAuth } from "@/lib/github-oauth";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -160,6 +161,37 @@ export function SettingsView({ teamName, session, initialProfile }: Props) {
     }
   };
 
+  const connectGithubOauth = async () => {
+    if (githubBusy) return;
+    setGithubBusy(true);
+    try {
+      const result = await openGithubOAuth("/settings");
+      if (result.status !== "connected") {
+        throw new Error(result.reason || "GitHub did not finish the connection.");
+      }
+      const res = await fetch("/api/coolify/space/github", { cache: "no-store" });
+      const body = await readJson(res);
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              github: {
+                ...prev.github,
+                connected: Boolean(body.connected),
+                username: (body.username as string | null) ?? null,
+              },
+            }
+          : prev,
+      );
+      toast.success("GitHub connected");
+      router.refresh();
+    } catch (error) {
+      toast.error("GitHub not connected", { description: error instanceof Error ? error.message : "Try again." });
+    } finally {
+      setGithubBusy(false);
+    }
+  };
+
   const connectGithub = async (event: React.FormEvent) => {
     event.preventDefault();
     if (githubBusy || githubToken.trim().length < 20) return;
@@ -177,7 +209,11 @@ export function SettingsView({ teamName, session, initialProfile }: Props) {
         prev
           ? {
               ...prev,
-              github: { connected: true, username: (body.username as string | null) ?? null },
+              github: {
+                ...prev.github,
+                connected: true,
+                username: (body.username as string | null) ?? null,
+              },
             }
           : prev,
       );
@@ -198,7 +234,14 @@ export function SettingsView({ teamName, session, initialProfile }: Props) {
         const body = await readJson(res);
         throw new Error(apiError(body, "Could not disconnect GitHub."));
       }
-      setProfile((prev) => (prev ? { ...prev, github: { connected: false, username: null } } : prev));
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              github: { ...prev.github, connected: false, username: null },
+            }
+          : prev,
+      );
       toast.success("GitHub disconnected");
       router.refresh();
     } catch (error) {
@@ -383,22 +426,46 @@ export function SettingsView({ teamName, session, initialProfile }: Props) {
                   read-only deploy key for private repositories. The token is stored encrypted.
                 </p>
                 {!profile?.github.connected && (
-                  <form onSubmit={connectGithub} className="mt-3 flex flex-col gap-2 sm:flex-row">
-                    <Input
-                      type="password"
-                      value={githubToken}
-                      onChange={(e) => setGithubToken(e.target.value)}
-                      placeholder="ghp_... or github_pat_..."
-                      autoComplete="off"
-                      spellCheck={false}
-                      className="min-w-0 font-mono text-[13px]"
-                      disabled={githubBusy}
-                    />
-                    <Button type="submit" disabled={githubBusy || githubToken.trim().length < 20}>
-                      {githubBusy && <Loader2 className="size-4 animate-spin" />}
-                      Connect GitHub
-                    </Button>
-                  </form>
+                  <div className="mt-3 space-y-3">
+                    {profile?.github.oauth_available ? (
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <Button type="button" onClick={() => void connectGithubOauth()} disabled={githubBusy}>
+                          {githubBusy ? <Loader2 className="size-4 animate-spin" /> : <Github className="size-4" />}
+                          Connect GitHub
+                        </Button>
+                        <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                          Authorize Space once. No token to copy or rotate.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+                        One-click GitHub OAuth is not configured. Add{" "}
+                        <code className="font-mono text-[11px]">SPACE_GITHUB_CLIENT_ID</code> and{" "}
+                        <code className="font-mono text-[11px]">SPACE_GITHUB_CLIENT_SECRET</code> on the backend.
+                      </div>
+                    )}
+                    <details className="rounded-lg border border-border bg-card px-3 py-2">
+                      <summary className="cursor-pointer list-none text-[11.5px] font-medium text-muted-foreground">
+                        Use a personal access token instead
+                      </summary>
+                      <form onSubmit={connectGithub} className="mt-3 flex flex-col gap-2 sm:flex-row">
+                        <Input
+                          type="password"
+                          value={githubToken}
+                          onChange={(e) => setGithubToken(e.target.value)}
+                          placeholder="ghp_... or github_pat_..."
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="min-w-0 font-mono text-[13px]"
+                          disabled={githubBusy}
+                        />
+                        <Button type="submit" disabled={githubBusy || githubToken.trim().length < 20}>
+                          {githubBusy && <Loader2 className="size-4 animate-spin" />}
+                          Connect
+                        </Button>
+                      </form>
+                    </details>
+                  </div>
                 )}
               </div>
 

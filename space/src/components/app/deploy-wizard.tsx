@@ -17,6 +17,7 @@ import {
   Globe,
   Layers,
   Loader2,
+  Lock,
   Rocket,
   Server,
   SlidersHorizontal,
@@ -30,7 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SpaceMark } from "@/components/logo";
-import type { Project, Server as PlatformServer } from "@/lib/types";
+import type { PlanId, Project, Server as PlatformServer } from "@/lib/types";
 import { resourceState } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +43,7 @@ const buildPacks: {
   description: string;
   icon: React.ComponentType<{ className?: string }>;
   recommended?: boolean;
+  pro?: boolean;
 }[] = [
   {
     id: "railpack",
@@ -55,6 +57,7 @@ const buildPacks: {
     label: "Dockerfile",
     description: "Use the Dockerfile in your repository.",
     icon: Container,
+    pro: true,
   },
   {
     id: "static",
@@ -67,6 +70,7 @@ const buildPacks: {
     label: "Docker Compose",
     description: "Ship a multi-container stack.",
     icon: Layers,
+    pro: true,
   },
 ];
 
@@ -108,12 +112,19 @@ function deploymentStatus(data: unknown): string | null {
 
 type Props = {
   initialRepo: string;
+  initialSource: "git" | "docker";
+  plan: PlanId;
   projects: Project[];
   servers: PlatformServer[];
   error: string | null;
 };
 
-export function DeployWizard({ initialRepo, projects, servers, error: loadError }: Props) {
+export function DeployWizard({ initialRepo, initialSource, plan, projects, servers, error: loadError }: Props) {
+  const pro = plan === "pro" || plan === "enterprise";
+  const [sourceMode, setSourceMode] = React.useState<"git" | "docker">(initialSource);
+  const [dockerImage, setDockerImage] = React.useState("");
+  const [dockerTag, setDockerTag] = React.useState("latest");
+  const [dockerPort, setDockerPort] = React.useState("3000");
   const router = useRouter();
   const [repo, setRepo] = React.useState(initialRepo);
   const [branch, setBranch] = React.useState("main");
@@ -156,11 +167,27 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
     if (!nameTouched) setAppName(slugify(value));
   };
 
+  const updateDockerImage = (value: string) => {
+    setDockerImage(value);
+    if (!nameTouched) {
+      const withoutTag = value.split("@")[0];
+      setAppName(slugify(withoutTag.split(":")[0]));
+    }
+  };
+
   const pickGithubRepo = (picked: PickedRepo) => {
     updateRepo(picked.url);
     setPickedFullName(picked.fullName ?? null);
     setBranch(picked.branch || "main");
-    setBuildPack(picked.buildPack);
+    const lockedPack = picked.buildPack === "dockerfile" || picked.buildPack === "dockercompose";
+    if (lockedPack && !pro) {
+      setBuildPack("railpack");
+      toast.info("This repository uses a Dockerfile", {
+        description: "Dockerfile deploys are part of Pro. Space will try auto-detect for now.",
+      });
+    } else {
+      setBuildPack(picked.buildPack);
+    }
     setDetection(picked.detection ?? null);
     setBaseDirectory(picked.detection?.suggested_root_directory ?? "");
     setInstallCommand(picked.detection?.suggested_install_command ?? "");
@@ -172,8 +199,10 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
   const selectedProject = projects.find((p) => p.uuid === projectUuid);
   const selectedServer = servers.find((s) => s.uuid === serverUuid);
 
+  const sourceReady =
+    sourceMode === "docker" ? pro && Boolean(dockerImage.trim()) : Boolean(repo.trim());
   const canSubmit =
-    Boolean(repo.trim()) &&
+    sourceReady &&
     Boolean(appName.trim()) &&
     (servers.length === 0 || Boolean(serverUuid)) &&
     (projectMode === "existing" ? Boolean(projectUuid) : Boolean(newProjectName.trim()));
@@ -240,41 +269,75 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
         targetProjectUuid = projectData.uuid;
       }
 
-      const createRes = pickedFullName
-        ? await fetch("/api/coolify/space/github/deploy", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              repo: pickedFullName,
-              branch: branch.trim() || "main",
-              build_pack: buildPack,
-              name: appName.trim(),
-              project_uuid: targetProjectUuid,
-              environment_name: environmentName.trim() || "production",
-              server_uuid: serverUuid || undefined,
-              ...(baseDirectory.trim() ? { base_directory: baseDirectory.trim() } : {}),
-              ...(installCommand.trim() ? { install_command: installCommand.trim() } : {}),
-              ...(buildCommand.trim() ? { build_command: buildCommand.trim() } : {}),
-              ...(startCommand.trim() ? { start_command: startCommand.trim() } : {}),
-              ...(publishDirectory.trim() ? { publish_directory: publishDirectory.trim() } : {}),
-              ...(dockerfileLocation.trim() ? { dockerfile_location: dockerfileLocation.trim() } : {}),
-              ...(portsExposes.trim() ? { ports_exposes: portsExposes.trim() } : {}),
-              ...(healthCheckPath.trim() ? { health_check_path: healthCheckPath.trim() } : {}),
-            }),
-          })
-        : await fetch("/api/coolify/applications/public", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              project_uuid: targetProjectUuid,
-              ...(serverUuid ? { server_uuid: serverUuid } : {}),
-              environment_name: environmentName.trim() || "production",
-              git_repository: repoUrl(repo),
-              git_branch: branch.trim() || "main",
-              build_pack: buildPack,
-              name: appName.trim(),
-            }),
-          });
+      let createRes: Response;
+      if (sourceMode === "docker") {
+        const rawImage = dockerImage.trim();
+        const lastSlash = rawImage.lastIndexOf("/");
+        const lastColon = rawImage.lastIndexOf(":");
+        const imageHasTag = lastColon > lastSlash && !rawImage.includes("@");
+        const imageName = imageHasTag ? rawImage.slice(0, lastColon) : rawImage;
+        const imageTag = imageHasTag ? rawImage.slice(lastColon + 1) : dockerTag.trim() || "latest";
+
+        createRes = await fetch("/api/coolify/applications/dockerimage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            project_uuid: targetProjectUuid,
+            ...(serverUuid ? { server_uuid: serverUuid } : {}),
+            environment_name: environmentName.trim() || "production",
+            docker_registry_image_name: imageName,
+            docker_registry_image_tag: imageTag,
+            ports_exposes: dockerPort.trim() || "3000",
+            name: appName.trim(),
+            autogenerate_domain: true,
+            ...(healthCheckPath.trim() ? { health_check_path: healthCheckPath.trim() } : {}),
+          }),
+        });
+      } else if (pickedFullName) {
+        createRes = await fetch("/api/coolify/space/github/deploy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            repo: pickedFullName,
+            branch: branch.trim() || "main",
+            build_pack: buildPack,
+            name: appName.trim(),
+            project_uuid: targetProjectUuid,
+            environment_name: environmentName.trim() || "production",
+            server_uuid: serverUuid || undefined,
+            ...(baseDirectory.trim() ? { base_directory: baseDirectory.trim() } : {}),
+            ...(installCommand.trim() ? { install_command: installCommand.trim() } : {}),
+            ...(buildCommand.trim() ? { build_command: buildCommand.trim() } : {}),
+            ...(startCommand.trim() ? { start_command: startCommand.trim() } : {}),
+            ...(publishDirectory.trim() ? { publish_directory: publishDirectory.trim() } : {}),
+            ...(dockerfileLocation.trim() ? { dockerfile_location: dockerfileLocation.trim() } : {}),
+            ...(portsExposes.trim() ? { ports_exposes: portsExposes.trim() } : {}),
+            ...(healthCheckPath.trim() ? { health_check_path: healthCheckPath.trim() } : {}),
+          }),
+        });
+      } else {
+        createRes = await fetch("/api/coolify/applications/public", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            project_uuid: targetProjectUuid,
+            ...(serverUuid ? { server_uuid: serverUuid } : {}),
+            environment_name: environmentName.trim() || "production",
+            git_repository: repoUrl(repo),
+            git_branch: branch.trim() || "main",
+            build_pack: buildPack,
+            name: appName.trim(),
+            ...(portsExposes.trim() ? { ports_exposes: portsExposes.trim() } : {}),
+            ...(healthCheckPath.trim() ? { health_check_path: healthCheckPath.trim() } : {}),
+            ...(baseDirectory.trim() ? { base_directory: baseDirectory.trim() } : {}),
+            ...(installCommand.trim() ? { install_command: installCommand.trim() } : {}),
+            ...(buildCommand.trim() ? { build_command: buildCommand.trim() } : {}),
+            ...(startCommand.trim() ? { start_command: startCommand.trim() } : {}),
+            ...(publishDirectory.trim() ? { publish_directory: publishDirectory.trim() } : {}),
+            ...(dockerfileLocation.trim() ? { dockerfile_location: dockerfileLocation.trim() } : {}),
+          }),
+        });
+      }
       const createData = (await createRes.json()) as {
         uuid?: string;
         error?: string;
@@ -353,8 +416,8 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
     <div>
       <PageHeader
         eyebrow="New deploy"
-        title="Deploy a repository"
-        description="Point Space at a Git repository. Space creates the app and starts the build."
+        title="Deploy anything"
+        description="Ship a Git repository, any language, or a prebuilt Docker image. Space builds, routes, and provisions HTTPS."
         actions={
           <Button asChild variant="secondary" size="sm">
             <Link href="/dashboard">
@@ -423,14 +486,117 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                   <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-foreground">
                     <GitBranch className="size-4" />
                   </span>
-                  <h2 className="text-[15px] font-semibold tracking-tight">Repository</h2>
+                  <h2 className="text-[15px] font-semibold tracking-tight">Source</h2>
+                  {!pro && (
+                    <Badge variant="outline" className="ml-auto">
+                      Free plan
+                    </Badge>
+                  )}
                 </div>
 
-                <div className="mt-4">
+                <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-border bg-surface-1 p-1">
+                  {([
+                    { id: "git", label: "Git repository", icon: GitBranch },
+                    { id: "docker", label: "Docker image", icon: Container, pro: true },
+                  ] as const).map((option) => {
+                    const active = sourceMode === option.id;
+                    const locked = "pro" in option && option.pro && !pro;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => {
+                          setSourceMode(option.id);
+                          if (locked) {
+                            toast.info("Docker image deploys are a Pro feature", {
+                              description: "Upgrade to deploy any prebuilt image.",
+                            });
+                          }
+                        }}
+                        disabled={phase !== "form"}
+                        className={cn(
+                          "flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors",
+                          active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <option.icon className="size-3.5" />
+                        {option.label}
+                        {locked && <Lock className="size-3" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className={cn("mt-4", sourceMode !== "git" && "hidden")}>
                   <GithubRepoPicker onSelect={pickGithubRepo} disabled={phase !== "form"} />
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-[1.6fr_0.8fr]">
+                {sourceMode === "docker" && (
+                  <div className="mt-4 space-y-4">
+                    {!pro ? (
+                      <div className="rounded-xl border border-warning/30 bg-warning/10 p-4">
+                        <div className="flex items-center gap-2">
+                          <Lock className="size-4" />
+                          <p className="text-[13px] font-medium">Docker image deploys are part of Pro</p>
+                        </div>
+                        <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
+                          Deploy any prebuilt image from Docker Hub, GHCR, or a private registry. Pro also unlocks
+                          Dockerfile and Docker Compose builds for any language.
+                        </p>
+                        <Button asChild size="sm" className="mt-3">
+                          <Link href="/billing">
+                            View Pro plan
+                            <ArrowRight className="size-3.5" />
+                          </Link>
+                        </Button>
+                      </div>
+                    ) : null}
+                    <div className="grid gap-4 sm:grid-cols-[1.6fr_0.8fr]">
+                      <div className="min-w-0 space-y-2">
+                        <Label htmlFor="docker-image">Docker image</Label>
+                        <Input
+                          id="docker-image"
+                          value={dockerImage}
+                          onChange={(e) => updateDockerImage(e.target.value)}
+                          placeholder="nginx, ghcr.io/acme/api"
+                          spellCheck={false}
+                          className="min-w-0 font-mono text-[13px]"
+                          disabled={phase !== "form" || !pro}
+                        />
+                      </div>
+                      <div className="min-w-0 space-y-2">
+                        <Label htmlFor="docker-tag">Tag</Label>
+                        <Input
+                          id="docker-tag"
+                          value={dockerTag}
+                          onChange={(e) => setDockerTag(e.target.value)}
+                          placeholder="latest"
+                          spellCheck={false}
+                          className="font-mono text-[13px]"
+                          disabled={phase !== "form" || !pro}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-[0.8fr_1.2fr]">
+                      <div className="space-y-2">
+                        <Label htmlFor="docker-port">Container port</Label>
+                        <Input
+                          id="docker-port"
+                          value={dockerPort}
+                          onChange={(e) => setDockerPort(e.target.value)}
+                          placeholder="3000"
+                          className="font-mono text-[13px]"
+                          disabled={phase !== "form" || !pro}
+                        />
+                      </div>
+                      <p className="self-end rounded-lg border border-border bg-surface-1 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+                        Space pulls the image, routes the port, and provisions HTTPS automatically.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div className={cn("grid gap-4 sm:grid-cols-[1.6fr_0.8fr]", sourceMode !== "git" && "hidden")}>
                   <div className="min-w-0 space-y-2">
                     <Label htmlFor="repo">Git repository</Label>
                     <Input
@@ -460,16 +626,23 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                   </div>
                 </div>
 
-                <div className="mt-5">
+                <div className={cn("mt-5", sourceMode !== "git" && "hidden")}>
                   <Label>Build method</Label>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
                     {buildPacks.map((pack) => {
                       const active = buildPack === pack.id;
+                      const locked = Boolean(pack.pro) && !pro;
                       return (
                         <button
                           key={pack.id}
                           type="button"
                           onClick={() => {
+                            if (locked) {
+                              toast.info("Dockerfile and Compose builds are part of Pro", {
+                                description: "Upgrade to deploy any language or multi-container stack.",
+                              });
+                              return;
+                            }
                             setBuildPack(pack.id);
                             if (pack.id === "static") {
                               setPortsExposes("80");
@@ -482,6 +655,7 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                             active
                               ? "border-primary/50 bg-primary/[0.09]"
                               : "border-border bg-surface-1 hover:border-foreground/20 hover:bg-surface-2",
+                            locked && "opacity-80",
                           )}
                         >
                           <span
@@ -500,6 +674,12 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                               {pack.recommended && (
                                 <span className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
                                   Default
+                                </span>
+                              )}
+                              {pack.pro && (
+                                <span className="inline-flex items-center gap-0.5 rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-foreground">
+                                  {!pro && <Lock className="size-2.5" />}
+                                  Pro
                                 </span>
                               )}
                             </span>
@@ -537,7 +717,7 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                     {showAdvanced ? (
                       <div className="grid gap-3 border-t border-border/60 p-3.5 sm:grid-cols-2">
                         {detection?.suggested_root_directory || detection?.framework_label ? (
-                          <p className="sm:col-span-2 flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[11.5px] text-muted-foreground">
+                          <p className="sm:col-span-2 flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[11.5px] text-muted-foreground break-anywhere">
                             <Wand2 className="mt-0.5 size-3.5 shrink-0" />
                             Detected {detection?.framework_label || "framework"}
                             {detection?.monorepo ? " monorepo" : ""}
@@ -545,35 +725,35 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                             {detection?.node_version ? ` · Node ${detection.node_version}` : ""}. You can override every value.
                           </p>
                         ) : null}
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                           <Label htmlFor="base-directory">Root directory</Label>
                           <Input id="base-directory" value={baseDirectory} onChange={(e) => setBaseDirectory(e.target.value)} placeholder="./" className="font-mono text-[12px]" disabled={phase !== "form"} />
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                           <Label htmlFor="ports-exposes">Port</Label>
                           <Input id="ports-exposes" value={portsExposes} onChange={(e) => setPortsExposes(e.target.value)} placeholder="3000" className="font-mono text-[12px]" disabled={phase !== "form"} />
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                           <Label htmlFor="install-command">Install command</Label>
                           <Input id="install-command" value={installCommand} onChange={(e) => setInstallCommand(e.target.value)} placeholder="npm ci" className="font-mono text-[12px]" disabled={phase !== "form"} />
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                           <Label htmlFor="build-command">Build command</Label>
                           <Input id="build-command" value={buildCommand} onChange={(e) => setBuildCommand(e.target.value)} placeholder="npm run build" className="font-mono text-[12px]" disabled={phase !== "form"} />
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                           <Label htmlFor="start-command">Start command</Label>
                           <Input id="start-command" value={startCommand} onChange={(e) => setStartCommand(e.target.value)} placeholder="npm run start" className="font-mono text-[12px]" disabled={phase !== "form"} />
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                           <Label htmlFor="publish-directory">Publish directory</Label>
                           <Input id="publish-directory" value={publishDirectory} onChange={(e) => setPublishDirectory(e.target.value)} placeholder="dist" className="font-mono text-[12px]" disabled={phase !== "form"} />
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                           <Label htmlFor="dockerfile-location">Dockerfile</Label>
                           <Input id="dockerfile-location" value={dockerfileLocation} onChange={(e) => setDockerfileLocation(e.target.value)} placeholder="/Dockerfile" className="font-mono text-[12px]" disabled={phase !== "form"} />
                         </div>
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                           <Label htmlFor="health-check">Health check path</Label>
                           <Input id="health-check" value={healthCheckPath} onChange={(e) => setHealthCheckPath(e.target.value)} placeholder="/" className="font-mono text-[12px]" disabled={phase !== "form"} />
                         </div>
@@ -641,7 +821,7 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                       </div>
                     </div>
                     {projectMode === "existing" ? (
-                      <div className="relative">
+                      <div className="relative min-w-0">
                         <select
                           id="project"
                           value={projectUuid}
@@ -670,7 +850,7 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
 
                   <div className="space-y-2">
                     <Label htmlFor="server">Server</Label>
-                    <div className="relative">
+                    <div className="relative min-w-0">
                       <select
                         id="server"
                         value={serverUuid}
@@ -694,9 +874,9 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                 {error && (
                   <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-foreground bg-foreground/[0.08] px-3.5 py-3 text-[13px] text-foreground dark:text-foreground">
                     <CircleAlert className="mt-0.5 size-4 shrink-0" />
-                    <span>
+                    <span className="min-w-0 break-anywhere">
                       {error}
-                      {error.includes("Upgrade your plan") && (
+                      {(error.includes("Upgrade your plan") || error.includes("Pro plan")) && (
                         <Link href="/billing" className="ml-1 font-medium underline">
                           View plans
                         </Link>
@@ -718,26 +898,39 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                     <p className="text-[14px] font-semibold tracking-tight">Launch summary</p>
                     <p className="text-[11.5px] text-muted-foreground">Build and deploy with Space</p>
                   </div>
+                  <Badge variant={pro ? "success" : "outline"} className="ml-auto uppercase">
+                    {pro ? "Pro" : "Free"}
+                  </Badge>
                 </div>
 
                 <dl className="mt-5 space-y-3 text-[13px]">
                   <div className="flex items-start justify-between gap-3">
-                    <dt className="text-muted-foreground">Repository</dt>
-                    <dd className="min-w-0 max-w-[60%] break-all text-right font-mono text-[11.5px]">
-                      {repoUrl(repo) || "—"}
+                    <dt className="text-muted-foreground">{sourceMode === "docker" ? "Image" : "Repository"}</dt>
+                    <dd className="line-clamp-3 min-w-0 max-w-[60%] break-anywhere text-right font-mono text-[11.5px]">
+                      {sourceMode === "docker"
+                        ? dockerImage
+                          ? `${dockerImage}:${dockerTag || "latest"}`
+                          : "—"
+                        : repoUrl(repo) || "—"}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3">
-                    <dt className="text-muted-foreground">Branch</dt>
+                    <dt className="text-muted-foreground">{sourceMode === "docker" ? "Port" : "Branch"}</dt>
                     <dd className="inline-flex items-center gap-1 font-mono text-[11.5px]">
-                      <GitBranch className="size-3" />
-                      {branch || "main"}
+                      {sourceMode === "docker" ? (
+                        <Container className="size-3" />
+                      ) : (
+                        <GitBranch className="size-3" />
+                      )}
+                      {sourceMode === "docker" ? dockerPort || "3000" : branch || "main"}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3">
                     <dt className="text-muted-foreground">Build</dt>
                     <dd className="text-[12.5px] font-medium">
-                      {buildPacks.find((p) => p.id === buildPack)?.label}
+                      {sourceMode === "docker"
+                        ? "Prebuilt Docker image"
+                        : buildPacks.find((p) => p.id === buildPack)?.label}
                     </dd>
                   </div>
                   <div className="flex items-start justify-between gap-3">
@@ -780,7 +973,9 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                 </Button>
                 {!canSubmit && (
                   <p className="mt-2 text-center text-[11px] text-muted-foreground">
-                    Add a repository and a project to deploy.
+                    {sourceMode === "docker" && !pro
+                      ? "Docker image deploys need the Pro plan."
+                      : "Add a source and a project to deploy."}
                   </p>
                 )}
               </div>
@@ -903,7 +1098,9 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                   <div>
                     <p className="text-[13px] font-medium">{appName || "new-app"}</p>
                     <p className="font-mono text-[10.5px] text-muted-foreground">
-                      {branch || "main"} · {buildPacks.find((p) => p.id === buildPack)?.label}
+                      {sourceMode === "docker"
+                        ? `${dockerImage || "image"}:${dockerTag || "latest"}`
+                        : `${branch || "main"} · ${buildPacks.find((p) => p.id === buildPack)?.label}`}
                     </p>
                   </div>
                 </div>

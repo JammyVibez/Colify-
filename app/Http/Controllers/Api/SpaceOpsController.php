@@ -619,6 +619,9 @@ class SpaceOpsController extends Controller
         }
         [$owner, $name] = explode('/', $repo, 2);
         $suggested = $plan['suggested'] ?? [];
+        if ($limit = SpacePlans::enforceFullStack($user, $suggested['build_pack'] ?? null)) {
+            return $limit;
+        }
 
         $project = Project::query()
             ->where('team_id', $teamId)

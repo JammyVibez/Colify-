@@ -67,7 +67,7 @@ export default async function ServerDetailPage({
         actions={
           <>
             <ResourceStatusBadge status={online ? "running" : "stopped"} />
-            <Badge variant="outline" className="font-mono">
+            <Badge variant="outline" className="max-w-full truncate font-mono" title={server.uuid}>
               {server.uuid}
             </Badge>
           </>

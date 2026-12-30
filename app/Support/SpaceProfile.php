@@ -162,6 +162,7 @@ final class SpaceProfile
             'github' => [
                 'connected' => filled($user->space_github_token),
                 'username' => $user->space_github_username,
+                'oauth_available' => filled(config('space.github.client_id')) && filled(config('space.github.client_secret')),
             ],
             'xp' => $xp,
             'level' => $level,

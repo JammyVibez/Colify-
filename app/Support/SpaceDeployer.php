@@ -31,9 +31,10 @@ final class SpaceDeployer
         ?string $token,
         ?bool $private = null,
         array $settings = [],
+        ?string $serverUuid = null,
     ): array {
         $fullName = $owner.'/'.$repo;
-        $server = self::platformServer($project);
+        $server = self::selectedServer($project, $serverUuid);
 
         if ($private === null) {
             $private = false;
@@ -139,6 +140,24 @@ final class SpaceDeployer
             'branch' => $application->git_branch,
             'build_pack' => $application->build_pack,
         ];
+    }
+
+    public static function selectedServer(Project $project, ?string $serverUuid): Server
+    {
+        if (blank($serverUuid)) {
+            return self::platformServer($project);
+        }
+
+        $server = Server::query()
+            ->where('team_id', $project->team_id)
+            ->where('uuid', $serverUuid)
+            ->first();
+
+        if (! $server instanceof Server) {
+            throw new RuntimeException('The selected server is not available in this workspace.');
+        }
+
+        return $server;
     }
 
     public static function platformServer(Project $project): Server

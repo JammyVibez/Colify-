@@ -21,10 +21,12 @@ final class SpacePlans
             'description' => 'For personal projects and your first deploys.',
             'applications' => 2,
             'projects' => 2,
+            'full_stack' => false,
             'features' => [
                 '2 applications',
                 '2 projects',
                 'Deploy from Git',
+                'Auto-detect popular frameworks',
                 'Build and runtime logs',
                 'Community support',
             ],
@@ -36,9 +38,12 @@ final class SpacePlans
             'description' => 'For production apps and growing teams.',
             'applications' => 25,
             'projects' => 10,
+            'full_stack' => true,
             'features' => [
                 '25 applications',
                 '10 projects',
+                'Dockerfile, Compose, and Docker image deploys',
+                'Any language or runtime',
                 'Preview deployments',
                 'AI deploy assistant',
                 'Priority build queue',
@@ -52,9 +57,12 @@ final class SpacePlans
             'description' => 'Unlimited resources and dedicated support.',
             'applications' => null,
             'projects' => null,
+            'full_stack' => true,
             'features' => [
                 'Unlimited applications',
                 'Unlimited projects',
+                'Dockerfile, Compose, and Docker image deploys',
+                'Any language or runtime',
                 'AI deploy assistant',
                 'Single sign-on',
                 'Audit log export',
@@ -77,6 +85,43 @@ final class SpacePlans
     public static function isSpaceAccount(?User $user): bool
     {
         return $user !== null && $user->id !== 0 && filled($user->space_plan);
+    }
+
+    /**
+     * Dockerfile, Docker Compose, and Docker image deploys are Pro features.
+     */
+    public static function allowsFullStack(?User $user): bool
+    {
+        if ($user === null || ! self::isSpaceAccount($user)) {
+            return true;
+        }
+
+        $definition = self::PLANS[self::forUser($user)] ?? self::PLANS['free'];
+
+        return (bool) ($definition['full_stack'] ?? false);
+    }
+
+    public static function enforceFullStack(?User $user, ?string $buildPack): ?JsonResponse
+    {
+        if ($user === null || ! self::isSpaceAccount($user)) {
+            return null;
+        }
+        if (! in_array($buildPack, ['dockerfile', 'dockercompose', 'dockerimage'], true)) {
+            return null;
+        }
+        if (self::allowsFullStack($user)) {
+            return null;
+        }
+
+        $message = 'Full-stack deploys with a Dockerfile, Docker Compose, or a Docker image are part of the Pro plan.';
+
+        return response()->json([
+            'message' => $message,
+            'error' => $message,
+            'code' => 'pro_feature',
+            'feature' => 'full_stack',
+            'plan' => self::forUser($user),
+        ], 403);
     }
 
     public static function forUser(?User $user): string

@@ -168,6 +168,7 @@ export type PlanDefinition = {
   description: string;
   applications: number | null;
   projects: number | null;
+  full_stack: boolean;
   features: string[];
 };
 
@@ -224,7 +225,12 @@ export type ProfilePayload = {
   };
   team: { id: number; name: string; uuid?: string } | null;
   plan: PlanId;
-  github: { connected: boolean; username: string | null };
+  github: {
+    connected: boolean;
+    username: string | null;
+    oauth_available?: boolean;
+    oauth_redirect_uri?: string | null;
+  };
   xp: number;
   level: number;
   xp_in_level: number;

@@ -174,7 +174,9 @@ export function DatabaseDetail({ database, envs }: { database: Database; envs: E
                 </div>
                 <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-3">
                   <dt className="text-muted-foreground">Image</dt>
-                  <dd className="max-w-[60%] truncate font-mono text-[11px]">{String(database.image ?? "—")}</dd>
+                  <dd className="min-w-0 max-w-[60%] break-anywhere text-right font-mono text-[11px]">
+                    {String(database.image ?? "—")}
+                  </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-3">
                   <dt className="text-muted-foreground">Public access</dt>

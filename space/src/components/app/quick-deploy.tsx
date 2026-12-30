@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, GitBranch, Rocket } from "lucide-react";
+import { ArrowRight, Container, GitBranch, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const ideas = [
@@ -81,6 +82,13 @@ export function QuickDeploy() {
             {idea.replace("github.com/", "")}
           </button>
         ))}
+        <Link
+          href="/deploy?source=docker"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2 py-1 text-[10.5px] transition-colors hover:border-primary/40 hover:text-foreground"
+        >
+          <Container className="size-3" />
+          Deploy a Docker image
+        </Link>
       </div>
     </div>
   );

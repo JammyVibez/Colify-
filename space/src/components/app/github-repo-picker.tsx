@@ -5,6 +5,7 @@ import { Check, Github, Loader2, Lock, RefreshCw, Search, Unplug } from "lucide-
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { openGithubOAuth } from "@/lib/github-oauth";
 import { cn } from "@/lib/utils";
 
 export type BuildDetection = {
@@ -35,6 +36,8 @@ export type PickedRepo = {
 type GithubStatus = {
   connected: boolean;
   username: string | null;
+  oauth_available?: boolean;
+  oauth_redirect_uri?: string | null;
 };
 
 type GithubRepository = {
@@ -91,25 +94,43 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
     }
   }, []);
 
-  React.useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch("/api/coolify/space/github", { cache: "no-store" });
-        const body = (await res.json()) as GithubStatus & { message?: string };
-        if (!res.ok) return;
-        if (cancelled) return;
-        setStatus({ connected: Boolean(body.connected), username: body.username ?? null });
-        if (body.connected) void loadRepositories();
-      } catch {
-        // Keep the manual repository URL option when GitHub status fails.
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
+  const loadStatus = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/coolify/space/github", { cache: "no-store" });
+      const body = (await res.json()) as GithubStatus & { message?: string };
+      if (!res.ok) return;
+      setStatus({
+        connected: Boolean(body.connected),
+        username: body.username ?? null,
+        oauth_available: Boolean(body.oauth_available),
+        oauth_redirect_uri: body.oauth_redirect_uri ?? null,
+      });
+      if (body.connected) void loadRepositories();
+    } catch {
+      // Keep the manual repository URL option when GitHub status fails.
+    }
   }, [loadRepositories]);
+
+  React.useEffect(() => {
+    void loadStatus();
+  }, [loadStatus]);
+
+  const connectWithGithub = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await openGithubOAuth("/deploy");
+      if (result.status !== "connected") {
+        throw new Error(result.reason || "GitHub did not finish the connection.");
+      }
+      await loadStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not connect GitHub.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const connect = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -124,7 +145,12 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
       });
       const body = (await res.json()) as GithubStatus & { message?: string; error?: string };
       if (!res.ok) throw new Error(body.message || body.error || "Could not connect GitHub.");
-      setStatus({ connected: true, username: body.username ?? null });
+      setStatus((prev) => ({
+        connected: true,
+        username: body.username ?? null,
+        oauth_available: prev?.oauth_available,
+        oauth_redirect_uri: prev?.oauth_redirect_uri ?? null,
+      }));
       setToken("");
       await loadRepositories();
     } catch (err) {
@@ -139,7 +165,12 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
     setError(null);
     try {
       await fetch("/api/coolify/space/github", { method: "DELETE" });
-      setStatus({ connected: false, username: null });
+      setStatus((prev) => ({
+        connected: false,
+        username: null,
+        oauth_available: prev?.oauth_available,
+        oauth_redirect_uri: prev?.oauth_redirect_uri ?? null,
+      }));
       setRepositories([]);
       setSelected(null);
       setBranch("");
@@ -230,30 +261,61 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
       )}
 
       {status && !status.connected && (
-        <form onSubmit={connect} className="mt-3 space-y-2">
-          <Label htmlFor="github-token">GitHub personal access token</Label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              id="github-token"
-              type="password"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="ghp_..."
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono text-[13px]"
-              disabled={busy || disabled}
-            />
-            <Button type="submit" size="default" disabled={busy || disabled || token.trim().length < 20}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-              Connect
-            </Button>
-          </div>
-          <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-            Create a fine-grained or classic token with read access to your repositories. Space stores it encrypted and
-            never shows it again.
-          </p>
-        </form>
+        <div className="mt-3 space-y-3">
+          {status.oauth_available ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Button
+                type="button"
+                onClick={() => void connectWithGithub()}
+                disabled={busy || disabled}
+                className="sm:min-w-44"
+              >
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <Github className="size-4" />}
+                Connect GitHub
+              </Button>
+              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                Authorize Space once. Then pick any public or private repository.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+              One-click GitHub OAuth is not configured on this instance. A platform admin can add{" "}
+              <code className="font-mono text-[11px]">SPACE_GITHUB_CLIENT_ID</code> and{" "}
+              <code className="font-mono text-[11px]">SPACE_GITHUB_CLIENT_SECRET</code>. Until then, use a personal
+              access token.
+            </div>
+          )}
+
+          <details className="group rounded-lg border border-border bg-card px-3 py-2">
+            <summary className="cursor-pointer list-none text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground">
+              Use a personal access token instead
+            </summary>
+            <form onSubmit={connect} className="mt-3 space-y-2">
+              <Label htmlFor="github-token">GitHub personal access token</Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  id="github-token"
+                  type="password"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder="ghp_..."
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="font-mono text-[13px]"
+                  disabled={busy || disabled}
+                />
+                <Button type="submit" size="default" disabled={busy || disabled || token.trim().length < 20}>
+                  {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+                  Connect
+                </Button>
+              </div>
+              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                Create a fine-grained or classic token with read access to your repositories. Space stores it encrypted
+                and never shows it again.
+              </p>
+            </form>
+          </details>
+        </div>
       )}
 
       {status?.connected && (

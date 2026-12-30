@@ -59,7 +59,7 @@ export default async function ProjectDetailPage({
         description={project.description || "No description for this project yet."}
         actions={
           <>
-            <Badge variant="outline" className="font-mono">
+            <Badge variant="outline" className="max-w-full truncate font-mono" title={project.uuid}>
               {project.uuid}
             </Badge>
             <Button asChild size="sm">

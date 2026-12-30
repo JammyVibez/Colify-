@@ -121,18 +121,18 @@ export function ApplicationTabs({
                   <FileCode2 className="size-3.5" />
                   Repository
                 </dt>
-                <dd className="min-w-0 max-w-[62%] break-all text-right font-mono text-[11.5px]">
+                <dd className="min-w-0 max-w-[62%] break-anywhere text-right font-mono text-[11.5px]">
                   {application.git_repository ? (
                     <a
                       href={application.git_repository}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-foreground/80 hover:underline"
+                      className="inline-flex max-w-full min-w-0 items-start gap-1 text-left text-foreground/80 hover:underline"
                     >
-                      <span className="truncate">
+                      <span className="min-w-0 break-anywhere">
                         {application.git_repository.replace(/^https?:\/\/(www\.)?/, "")}
                       </span>
-                      <ExternalLink className="size-3 shrink-0" />
+                      <ExternalLink className="mt-0.5 size-3 shrink-0" />
                     </a>
                   ) : (
                     "Container image"
@@ -144,7 +144,9 @@ export function ApplicationTabs({
                   <GitBranch className="size-3.5" />
                   Branch
                 </dt>
-                <dd className="font-mono text-[11.5px]">{application.git_branch || "—"}</dd>
+                <dd className="min-w-0 break-anywhere text-right font-mono text-[11.5px]">
+                  {application.git_branch || "—"}
+                </dd>
               </div>
               <div className="flex items-start justify-between gap-4 border-b border-border/60 pb-3.5">
                 <dt className="text-muted-foreground">Build pack</dt>
@@ -175,7 +177,9 @@ export function ApplicationTabs({
               </div>
               <div className="flex items-start justify-between gap-4 border-b border-border/60 pb-3.5">
                 <dt className="text-muted-foreground">Application ID</dt>
-                <dd className="font-mono text-[11.5px]">{application.uuid}</dd>
+                <dd className="min-w-0 break-all text-right font-mono text-[11.5px]">
+                  {application.uuid}
+                </dd>
               </div>
               <div className="flex items-start justify-between gap-4">
                 <dt className="flex items-center gap-2 text-muted-foreground">
@@ -208,7 +212,7 @@ export function ApplicationTabs({
                       </p>
                       <DeployStatusBadge status={deployments[0].status} />
                     </div>
-                    <p className="mt-1 text-[12.5px] text-muted-foreground">
+                    <p className="mt-1 line-clamp-2 break-anywhere text-[12.5px] text-muted-foreground">
                       {deployments[0].commit_message || "Deployment"}
                     </p>
                     <p className="mt-2 font-mono text-[10.5px] text-muted-foreground">
