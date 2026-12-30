@@ -223,7 +223,7 @@ export type ProfilePayload = {
     is_admin: boolean;
     created_at: string | null;
   };
-  team: { id: number; name: string; uuid?: string } | null;
+  team: { id: number; name: string; uuid?: string; role?: string | null } | null;
   plan: PlanId;
   github: {
     connected: boolean;

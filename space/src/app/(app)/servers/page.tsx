@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight, Globe2, Server as ServerIcon } from "lucide-react";
-import { getServers } from "@/lib/data";
+import { getProfile, getServers } from "@/lib/data";
 import { getSession } from "@/lib/session";
 import { ErrorNotice } from "@/components/app/error-notice";
 import { resourceState } from "@/lib/status";
@@ -14,8 +14,14 @@ import { Badge } from "@/components/ui/badge";
 export const metadata = { title: "Servers" };
 
 export default async function ServersPage() {
-  const [{ data: servers, ok, error }, session] = await Promise.all([getServers(), getSession()]);
+  const [{ data: servers, ok, error }, session, profileResult] = await Promise.all([
+    getServers(),
+    getSession(),
+    getProfile(),
+  ]);
   const online = servers.filter((s) => s.is_reachable !== false && resourceState(s.status) !== "stopped").length;
+  const teamRole = profileResult.profile?.team?.role;
+  const canManageServers = session.isAdmin || teamRole === "owner" || teamRole === "admin";
 
   return (
     <div>
@@ -29,7 +35,7 @@ export default async function ServersPage() {
               <span className="size-1.5 rounded-full bg-foreground" />
               {online} of {servers.length} online
             </Badge>
-            {session.isAdmin ? (
+            {canManageServers ? (
               <AddCloudServerDialog />
             ) : (
               <span className="rounded-xl border border-border bg-surface-1 px-3 py-2 text-[11.5px] text-muted-foreground">

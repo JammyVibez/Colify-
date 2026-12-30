@@ -157,7 +157,12 @@ final class SpaceProfile
                 'is_admin' => $user->canAccessSystemResources(),
                 'created_at' => $user->created_at?->toIso8601String(),
             ],
-            'team' => $team ? ['id' => $team->id, 'name' => $team->name, 'uuid' => $team->uuid] : null,
+            'team' => $team ? [
+                'id' => $team->id,
+                'name' => $team->name,
+                'uuid' => $team->uuid,
+                'role' => $user->roleInTeam($team->id),
+            ] : null,
             'plan' => SpacePlans::forUser($user),
             'github' => [
                 'connected' => filled($user->space_github_token),
