@@ -74,3 +74,41 @@ export function hostnameFromUrl(value?: string | null) {
     return value;
   }
 }
+
+export function formatBytes(value?: number | null, suffix = "") {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let amount = Math.max(0, value);
+  let unit = 0;
+  while (amount >= 1024 && unit < units.length - 1) {
+    amount /= 1024;
+    unit += 1;
+  }
+  const digits = amount >= 100 || unit === 0 ? 0 : amount >= 10 ? 1 : 2;
+  return `${amount.toFixed(digits)} ${units[unit]}${suffix}`;
+}
+
+export function formatMetric(value?: number | null, unit = "") {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  if (unit === "B/s") return formatBytes(value, "/s");
+  if (unit === "%") return `${value.toFixed(1)}%`;
+  if (unit === "MB") return `${value.toFixed(1)} MB`;
+  return `${value.toFixed(1)}${unit ? ` ${unit}` : ""}`;
+}
+
+export function formatCompactNumber(value?: number | null) {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
+}
+
+export function pct(used: number, limit: number | null) {
+  if (!limit || limit <= 0) return 0;
+  return Math.min(100, Math.max(0, (used / limit) * 100));
+}
+
+export function humanize(value?: string | null) {
+  if (!value) return "—";
+  return value
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}

@@ -57,6 +57,261 @@ final class SpaceGithub
         };
     }
 
+    /**
+     * Read a file or directory from a repository at a branch.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function contents(string $token, string $fullName, string $path, string $ref): ?array
+    {
+        $url = self::API.'/repos/'.$fullName.'/contents'.($path !== '' ? '/'.ltrim($path, '/') : '');
+        $response = self::client($token)->get($url, ['ref' => $ref]);
+
+        if ($response->failed()) {
+            return null;
+        }
+
+        $json = $response->json();
+
+        return is_array($json) ? $json : null;
+    }
+
+    /**
+     * Detect framework, package manager, monorepo layout, port, and build commands.
+     * It reads the repository root only, so a large monorepo costs a few requests.
+     *
+     * @return array<string, mixed>
+     */
+    public static function detectBuildSettings(string $token, string $fullName, string $branch): array
+    {
+        $root = self::contents($token, $fullName, '', $branch);
+        if ($root === null) {
+            return self::defaultBuildSettings();
+        }
+
+        $entries = collect($root)->filter(fn ($entry) => is_array($entry));
+        $names = $entries->map(fn (array $entry) => strtolower((string) ($entry['name'] ?? '')))->filter()->all();
+        $directories = $entries->filter(fn (array $entry) => ($entry['type'] ?? null) === 'dir')
+            ->map(fn (array $entry) => strtolower((string) ($entry['name'] ?? '')))
+            ->filter()
+            ->all();
+
+        $package = null;
+        if (in_array('package.json', $names, true)) {
+            $entry = self::contents($token, $fullName, 'package.json', $branch);
+            $text = is_array($entry) ? self::fileText($entry) : null;
+            $decoded = $text === null ? null : json_decode($text, true);
+            $package = is_array($decoded) ? $decoded : null;
+        }
+
+        $composer = null;
+        if (in_array('composer.json', $names, true)) {
+            $entry = self::contents($token, $fullName, 'composer.json', $branch);
+            $text = is_array($entry) ? self::fileText($entry) : null;
+            $decoded = $text === null ? null : json_decode($text, true);
+            $composer = is_array($decoded) ? $decoded : null;
+        }
+
+        $dependencies = [];
+        foreach (['dependencies', 'devDependencies', 'peerDependencies'] as $group) {
+            if (is_array($package[$group] ?? null)) {
+                $dependencies += $package[$group];
+            }
+        }
+        $dependencyNames = array_map('strtolower', array_keys($dependencies));
+
+        $hasDockerfile = in_array('dockerfile', $names, true);
+        $hasCompose = (bool) array_intersect(['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml'], $names);
+        $hasIndex = in_array('index.html', $names, true);
+
+        $packageManager = match (true) {
+            in_array('pnpm-lock.yaml', $names, true) => 'pnpm',
+            in_array('yarn.lock', $names, true) => 'yarn',
+            in_array('bun.lockb', $names, true), in_array('bun.lock', $names, true) => 'bun',
+            in_array('package-lock.json', $names, true) => 'npm',
+            in_array('composer.lock', $names, true) => 'composer',
+            default => in_array('package.json', $names, true) ? 'npm' : null,
+        };
+
+        $workspaces = [];
+        if (is_array($package['workspaces'] ?? null)) {
+            $workspaces = array_values(array_filter($package['workspaces'], 'is_string'));
+        } elseif (is_array($package['workspaces']['packages'] ?? null)) {
+            $workspaces = array_values(array_filter($package['workspaces']['packages'], 'is_string'));
+        }
+
+        $monorepo = $workspaces !== []
+            || in_array('pnpm-workspace.yaml', $names, true)
+            || in_array('turbo.json', $names, true)
+            || in_array('nx.json', $names, true)
+            || in_array('lerna.json', $names, true)
+            || (in_array('apps', $directories, true) && in_array('packages', $directories, true));
+
+        $suggestedRoot = null;
+        if ($monorepo && in_array('apps', $directories, true)) {
+            $apps = self::contents($token, $fullName, 'apps', $branch);
+            $appDirectories = collect(is_array($apps) ? $apps : [])
+                ->filter(fn ($entry) => is_array($entry) && ($entry['type'] ?? null) === 'dir')
+                ->map(fn (array $entry) => (string) ($entry['name'] ?? ''))
+                ->filter()
+                ->values();
+            if ($appDirectories->count() === 1) {
+                $suggestedRoot = 'apps/'.$appDirectories->first();
+            }
+        }
+
+        [$framework, $label, $port, $install, $build, $start] = self::frameworkFor(
+            $dependencyNames,
+            $package,
+            $composer,
+            $names,
+            $packageManager,
+        );
+
+        $buildPack = match (true) {
+            $hasDockerfile => 'dockerfile',
+            $hasCompose => 'dockercompose',
+            $hasIndex && ! in_array('package.json', $names, true) && ! $composer => 'static',
+            default => 'railpack',
+        };
+
+        if ($buildPack === 'static') {
+            $port = 80;
+        }
+
+        $nodeVersion = null;
+        if (is_array($package['engines'] ?? null) && is_string($package['engines']['node'] ?? null)) {
+            $nodeVersion = ltrim($package['engines']['node'], '^~>=v');
+        }
+
+        return [
+            'framework' => $framework,
+            'framework_label' => $label,
+            'package_manager' => $packageManager,
+            'monorepo' => $monorepo,
+            'workspaces' => $workspaces,
+            'suggested_root_directory' => $suggestedRoot,
+            'suggested_build_pack' => $buildPack,
+            'suggested_port' => $port,
+            'suggested_install_command' => $install,
+            'suggested_build_command' => $build,
+            'suggested_start_command' => $start,
+            'node_version' => $nodeVersion,
+            'has_dockerfile' => $hasDockerfile,
+            'has_compose' => $hasCompose,
+            'has_package_json' => in_array('package.json', $names, true),
+            'has_composer' => $composer !== null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function defaultBuildSettings(): array
+    {
+        return [
+            'framework' => 'unknown',
+            'framework_label' => 'Auto detect',
+            'package_manager' => null,
+            'monorepo' => false,
+            'workspaces' => [],
+            'suggested_root_directory' => null,
+            'suggested_build_pack' => 'railpack',
+            'suggested_port' => 3000,
+            'suggested_install_command' => null,
+            'suggested_build_command' => null,
+            'suggested_start_command' => null,
+            'node_version' => null,
+            'has_dockerfile' => false,
+            'has_compose' => false,
+            'has_package_json' => false,
+            'has_composer' => false,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $dependencies
+     * @param  array<string, mixed>|null  $package
+     * @param  array<string, mixed>|null  $composer
+     * @param  list<string>  $names
+     * @return array{0: string, 1: string, 2: int, 3: string|null, 4: string|null, 5: string|null}
+     */
+    private static function frameworkFor(array $dependencies, ?array $package, ?array $composer, array $names, ?string $packageManager): array
+    {
+        $has = fn (string $dependency): bool => in_array($dependency, $dependencies, true);
+        $runner = $packageManager === 'pnpm' ? 'pnpm' : ($packageManager === 'yarn' ? 'yarn' : ($packageManager === 'bun' ? 'bun' : 'npm'));
+        $install = match ($packageManager) {
+            'pnpm' => 'pnpm install --frozen-lockfile',
+            'yarn' => 'yarn install --frozen-lockfile',
+            'bun' => 'bun install',
+            'npm' => 'npm ci',
+            'composer' => 'composer install --no-dev --optimize-autoloader',
+            default => null,
+        };
+
+        if ($has('next')) {
+            return ['nextjs', 'Next.js', 3000, $install, $runner.' run build', $runner.' run start'];
+        }
+        if ($has('nuxt')) {
+            return ['nuxt', 'Nuxt', 3000, $install, $runner.' run build', $runner.' run start'];
+        }
+        if ($has('@remix-run/react')) {
+            return ['remix', 'Remix', 3000, $install, $runner.' run build', $runner.' run start'];
+        }
+        if ($has('astro')) {
+            return ['astro', 'Astro', 4321, $install, $runner.' run build', $runner.' run start'];
+        }
+        if ($has('@sveltejs/kit') || $has('svelte')) {
+            return ['sveltekit', 'SvelteKit', 3000, $install, $runner.' run build', $runner.' run start'];
+        }
+        if ($has('@angular/core')) {
+            return ['angular', 'Angular', 4200, $install, $runner.' run build', null];
+        }
+        if ($has('vite') || $has('vue')) {
+            return ['vite', 'Vite', 5173, $install, $runner.' run build', null];
+        }
+        if ($has('@nestjs/core')) {
+            return ['nestjs', 'NestJS', 3000, $install, $runner.' run build', $runner.' run start:prod'];
+        }
+        if ($has('express') || $has('fastify') || $has('koa')) {
+            return ['node', 'Node.js', 3000, $install, null, $runner.' run start'];
+        }
+        if ($composer !== null && is_array($composer['require'] ?? null) && array_key_exists('laravel/framework', $composer['require'])) {
+            return ['laravel', 'Laravel', 8000, 'composer install --no-dev --optimize-autoloader', 'npm ci && npm run build', 'php artisan serve --host=0.0.0.0 --port=8000'];
+        }
+        if (in_array('artisan', $names, true)) {
+            return ['laravel', 'Laravel', 8000, 'composer install --no-dev --optimize-autoloader', 'npm ci && npm run build', 'php artisan serve --host=0.0.0.0 --port=8000'];
+        }
+        if (in_array('go.mod', $names, true)) {
+            return ['go', 'Go', 8080, 'go mod download', 'go build -o app .', './app'];
+        }
+        if (in_array('cargo.toml', $names, true)) {
+            return ['rust', 'Rust', 8080, null, 'cargo build --release', './target/release/app'];
+        }
+        if (in_array('requirements.txt', $names, true) || in_array('pyproject.toml', $names, true)) {
+            return ['python', 'Python', 8000, 'pip install -r requirements.txt', null, 'python app.py'];
+        }
+        if (in_array('index.html', $names, true)) {
+            return ['static', 'Static site', 80, null, null, null];
+        }
+
+        return ['unknown', 'Auto detect', 3000, $install, null, null];
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry
+     */
+    private static function fileText(array $entry): ?string
+    {
+        if (($entry['encoding'] ?? null) !== 'base64' || ! is_string($entry['content'] ?? null)) {
+            return null;
+        }
+
+        $decoded = base64_decode(preg_replace('/\s+/', '', $entry['content']) ?? '', true);
+
+        return is_string($decoded) ? $decoded : null;
+    }
+
     public static function addDeployKey(string $token, string $fullName, string $title, string $publicKey): void
     {
         $response = self::client($token)->post(self::API.'/repos/'.$fullName.'/keys', [

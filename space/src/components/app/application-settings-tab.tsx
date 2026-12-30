@@ -42,6 +42,7 @@ export function ApplicationSettingsTab({ application }: { application: Applicati
     previewDeployments: Boolean(
       application.is_preview_deployments_enabled ?? settings.is_preview_deployments_enabled ?? false,
     ),
+    replicas: String(application.swarm_replicas ?? 1),
   };
 
   const [name, setName] = React.useState(initial.name);
@@ -58,6 +59,7 @@ export function ApplicationSettingsTab({ application }: { application: Applicati
   const [autoDeploy, setAutoDeploy] = React.useState(initial.autoDeploy);
   const [forceHttps, setForceHttps] = React.useState(initial.forceHttps);
   const [previewDeployments, setPreviewDeployments] = React.useState(initial.previewDeployments);
+  const [replicas, setReplicas] = React.useState(initial.replicas);
   const [saving, setSaving] = React.useState(false);
 
   const save = async (event: React.FormEvent) => {
@@ -98,6 +100,14 @@ export function ApplicationSettingsTab({ application }: { application: Applicati
         body = {};
       }
       if (!res.ok) throw new Error(readError(body, "Could not save application settings."));
+      if (Number(replicas) !== Number(initial.replicas)) {
+        const scale = await fetch(`/api/coolify/space/ops/applications/${encodeURIComponent(application.uuid)}/scale`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ replicas: Math.max(1, Math.min(20, Number(replicas) || 1)) }),
+        });
+        if (!scale.ok) throw new Error("Settings saved, but the replica count was not.");
+      }
       toast.success("Settings saved", { description: "Changes apply on the next deploy." });
       router.refresh();
     } catch (error) {
@@ -225,6 +235,17 @@ export function ApplicationSettingsTab({ application }: { application: Applicati
             placeholder="dist"
             className="font-mono text-[13px]"
           />
+        </div>
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor="app-settings-replicas">Replicas</Label>
+          <Input
+            id="app-settings-replicas"
+            inputMode="numeric"
+            value={replicas}
+            onChange={(e) => setReplicas(e.target.value)}
+            placeholder="1"
+          />
+          <p className="text-[11px] text-muted-foreground">Run this many copies behind the proxy on Swarm.</p>
         </div>
         <div className="min-w-0 space-y-2">
           <Label htmlFor="app-settings-health-path">Health check path</Label>

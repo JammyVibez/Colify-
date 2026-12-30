@@ -17,12 +17,15 @@ type Message = {
   applicationUuid?: string | null;
   applicationName?: string | null;
   deploymentUuid?: string | null;
+  logs?: string | null;
+  action?: string | null;
 };
 
 const suggestions = [
-  "Deploy github.com/owner/repo",
-  "Show my apps",
-  "Deploy my-app",
+  "Why did my last deploy fail?",
+  "Rollback my-app",
+  "What will this month cost?",
+  "Show platform status",
 ];
 
 export function AssistantView({ plan }: { plan: PlanId }) {
@@ -33,7 +36,7 @@ export function AssistantView({ plan }: { plan: PlanId }) {
     {
       id: "welcome",
       role: "assistant",
-      text: "Hi, I am the Space assistant. Send me a GitHub repository and I will create the app and start the deploy. I can also redeploy your apps and show their status.",
+      text: "I am the Space operator. I can deploy a repository, diagnose a failed build, roll back a release, read logs, and explain this month's cost. What should I look at?",
     },
   ]);
 
@@ -59,6 +62,7 @@ export function AssistantView({ plan }: { plan: PlanId }) {
           application_uuid?: string;
           application_name?: string;
           deployment_uuid?: string;
+          logs?: string;
         };
       };
       if (!res.ok) {
@@ -76,10 +80,17 @@ export function AssistantView({ plan }: { plan: PlanId }) {
           applicationUuid: body.data?.application_uuid ?? null,
           applicationName: body.data?.application_name ?? null,
           deploymentUuid: body.data?.deployment_uuid ?? null,
+          logs: body.data?.logs ?? null,
+          action: body.action ?? null,
         },
       ]);
-      if (body.action === "deploy") {
-        toast.success("Deployment queued", { description: body.data?.application_name || "Your app is building." });
+      if (body.action === "deploy" || body.action === "rollback") {
+        toast.success(body.action === "rollback" ? "Rollback queued" : "Deployment queued", {
+          description: body.data?.application_name || "Your app is building.",
+        });
+      }
+      if (body.action === "cost") {
+        toast.message("Cost estimate ready", { description: "Open Usage for the full line-item view." });
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "The assistant could not answer.";
@@ -132,7 +143,7 @@ export function AssistantView({ plan }: { plan: PlanId }) {
               <Badge variant="outline">Pro</Badge>
             </div>
             <p className="text-[12px] text-muted-foreground">
-              Deploy a GitHub repository, redeploy an app, or check status with one prompt.
+              Diagnose, roll back, read logs, and estimate cost from one prompt.
             </p>
           </div>
         </div>
@@ -158,6 +169,11 @@ export function AssistantView({ plan }: { plan: PlanId }) {
               )}
             >
               <p className="whitespace-pre-wrap break-words">{message.text}</p>
+              {message.logs ? (
+                <pre className="mt-2 max-h-56 overflow-auto rounded-lg border border-border bg-[#070818] p-3 font-mono text-[10.5px] leading-relaxed text-white/70">
+                  {message.logs}
+                </pre>
+              ) : null}
               {message.applicationUuid && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Link
@@ -218,7 +234,7 @@ export function AssistantView({ plan }: { plan: PlanId }) {
               void send(prompt);
             }
           }}
-          placeholder="Deploy github.com/owner/repo or ask about your apps"
+          placeholder="Ask why a deploy failed, roll back an app, or ask about cost"
           rows={2}
           className="min-h-[44px] resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
           disabled={busy}

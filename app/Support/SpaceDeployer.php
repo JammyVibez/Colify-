@@ -30,6 +30,7 @@ final class SpaceDeployer
         string $name,
         ?string $token,
         ?bool $private = null,
+        array $settings = [],
     ): array {
         $fullName = $owner.'/'.$repo;
         $server = self::platformServer($project);
@@ -67,11 +68,31 @@ final class SpaceDeployer
         $application->git_repository = $fullName;
         $application->git_branch = $branch ?: 'main';
         $application->build_pack = $buildPack ?: 'railpack';
-        $application->ports_exposes = $application->build_pack === 'dockercompose' ? '80' : '3000';
+        $application->ports_exposes = (string) ($settings['ports_exposes'] ?? ($application->build_pack === 'dockercompose' ? '80' : '3000'));
         $application->environment_id = $environment->id;
         $application->destination_id = $destination->id;
         $application->destination_type = $destination->getMorphClass();
         $application->space_owner_id = $user->id;
+
+        foreach ([
+            'base_directory',
+            'install_command',
+            'build_command',
+            'start_command',
+            'publish_directory',
+            'dockerfile_location',
+            'docker_compose_location',
+            'health_check_path',
+            'watch_paths',
+        ] as $field) {
+            if (array_key_exists($field, $settings) && $settings[$field] !== null && $settings[$field] !== '') {
+                $application->{$field} = $settings[$field];
+            }
+        }
+
+        if (filled($settings['description'] ?? null)) {
+            $application->description = $settings['description'];
+        }
 
         if ($private) {
             $keyPair = generateSSHKey('ed25519');
@@ -98,7 +119,7 @@ final class SpaceDeployer
         }
 
         $application->settings()->update([
-            'is_static' => $application->build_pack === 'static',
+            'is_static' => (bool) ($settings['is_static'] ?? $application->build_pack === 'static'),
             'is_auto_deploy_enabled' => true,
             'is_force_https_enabled' => true,
             'is_preview_deployments_enabled' => false,

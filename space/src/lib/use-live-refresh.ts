@@ -2,13 +2,41 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { useSpaceLive } from "@/lib/use-space-live";
 
 /**
- * Refresh server components on an interval while the tab is visible.
- * Keeps the dashboard close to real time without websockets.
+ * Refresh server components when the SSE snapshot changes, with a slow polling
+ * fallback for environments where the stream is blocked by a proxy.
  */
 export function useLiveRefresh(intervalMs = 15_000, enabled = true) {
   const router = useRouter();
+  const { snapshot, connected } = useSpaceLive(enabled);
+  const previous = React.useRef<string | null>(null);
+
+  const signature = React.useMemo(() => {
+    if (!snapshot) return null;
+    return JSON.stringify({
+      deployments: snapshot.deployments.map((item) => [item.uuid, item.status]),
+      applications: snapshot.applications?.map((item) => [item.uuid, item.status]) ?? [],
+      services: snapshot.services?.map((item) => [item.uuid, item.status]) ?? [],
+      previews: snapshot.previews?.map((item) => [item.uuid, item.status]) ?? [],
+      alerts: snapshot.alerts.map((item) => item.uuid),
+      cost: [snapshot.cost.subtotal_cents, snapshot.cost.forecast_cents, snapshot.cost.budget.cap_reached],
+    });
+  }, [snapshot]);
+
+  React.useEffect(() => {
+    if (!enabled || !signature) return;
+    if (previous.current === null) {
+      previous.current = signature;
+      return;
+    }
+    if (previous.current === signature) return;
+    previous.current = signature;
+    if (document.visibilityState === "visible") {
+      router.refresh();
+    }
+  }, [enabled, router, signature]);
 
   React.useEffect(() => {
     if (!enabled) return;
@@ -27,4 +55,6 @@ export function useLiveRefresh(intervalMs = 15_000, enabled = true) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router, intervalMs, enabled]);
+
+  return { connected, snapshot };
 }

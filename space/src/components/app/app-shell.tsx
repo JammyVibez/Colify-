@@ -5,12 +5,15 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Activity,
   Boxes,
   ChevronsUpDown,
   CreditCard,
   Database,
   FolderKanban,
+  Gauge,
   History,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -71,6 +74,7 @@ const sections: NavSection[] = [
       { label: "Projects", href: "/projects", icon: FolderKanban },
       { label: "Applications", href: "/applications", icon: Boxes },
       { label: "Databases", href: "/databases", icon: Database },
+      { label: "Services", href: "/services", icon: Layers },
       { label: "Servers", href: "/servers", icon: Server },
     ],
   },
@@ -79,6 +83,8 @@ const sections: NavSection[] = [
     items: [
       { label: "Profile", href: "/profile", icon: UserRound },
       { label: "Team", href: "/team", icon: Users },
+      { label: "Usage", href: "/usage", icon: Gauge },
+      { label: "Operations", href: "/operations", icon: Activity },
       { label: "Billing", href: "/billing", icon: CreditCard },
       { label: "Admin", href: "/admin", icon: ShieldAlert, adminOnly: true },
       { label: "Settings", href: "/settings", icon: Settings },
@@ -203,7 +209,7 @@ function SidebarContent({
             <p className="text-[12.5px] font-semibold tracking-tight">Space Cloud</p>
           </div>
           <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
-            Your workspace is live. Data refreshes every 15 seconds.
+            Your workspace is live. Status, deploys, previews, and alerts stream in real time.
           </p>
         </div>
 
@@ -276,7 +282,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  useLiveRefresh(15_000);
+  const live = useLiveRefresh(15_000);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
 
@@ -385,6 +391,15 @@ export function AppShell({
                 <span className="hidden text-[13px] text-muted-foreground sm:inline">Space</span>
                 <span className="hidden text-muted-foreground/50 sm:inline">/</span>
                 <span className="truncate text-[13.5px] font-medium">{currentLabel}</span>
+                <span
+                  className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-1 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground"
+                  title={live.connected ? "Live updates are connected" : "Reconnecting to live updates"}
+                >
+                  <span
+                    className={`size-1.5 rounded-full ${live.connected ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`}
+                  />
+                  {live.connected ? "live" : "sync"}
+                </span>
               </div>
 
               <div className="ml-auto flex items-center gap-2">

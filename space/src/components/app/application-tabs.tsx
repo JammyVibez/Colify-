@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Activity,
   Clock,
   ExternalLink,
   FileCode2,
@@ -28,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { ResourceIcon } from "./resource-icon";
 import { ApplicationSettingsTab } from "./application-settings-tab";
 import { ApplicationRollbackTab } from "./application-rollback-tab";
+import { LiveMetrics } from "./live-metrics";
 import { ApplicationPreviewsTab } from "./application-previews-tab";
 import { Button } from "@/components/ui/button";
 
@@ -71,6 +73,10 @@ export function ApplicationTabs({
           <TabsTrigger value="overview">
             <LayoutGrid />
             Overview
+          </TabsTrigger>
+          <TabsTrigger value="metrics">
+            <Activity />
+            Metrics
           </TabsTrigger>
           <TabsTrigger value="env">
             <KeyRound />
@@ -240,6 +246,13 @@ export function ApplicationTabs({
             )}
           </section>
         </div>
+      </TabsContent>
+
+      <TabsContent value="metrics">
+        <LiveMetrics
+          endpoint={`applications/${encodeURIComponent(application.uuid)}/metrics`}
+          title="Application metrics"
+        />
       </TabsContent>
 
       <TabsContent value="env">

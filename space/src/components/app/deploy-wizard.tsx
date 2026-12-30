@@ -19,10 +19,12 @@ import {
   Loader2,
   Rocket,
   Server,
+  SlidersHorizontal,
+  Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page-header";
-import { GithubRepoPicker, type PickedRepo } from "@/components/app/github-repo-picker";
+import { GithubRepoPicker, type BuildDetection, type PickedRepo } from "@/components/app/github-repo-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -130,6 +132,16 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
       "",
   );
   const [pickedFullName, setPickedFullName] = React.useState<string | null>(null);
+  const [detection, setDetection] = React.useState<BuildDetection | null>(null);
+  const [showAdvanced, setShowAdvanced] = React.useState(false);
+  const [baseDirectory, setBaseDirectory] = React.useState("");
+  const [installCommand, setInstallCommand] = React.useState("");
+  const [buildCommand, setBuildCommand] = React.useState("");
+  const [startCommand, setStartCommand] = React.useState("");
+  const [publishDirectory, setPublishDirectory] = React.useState("");
+  const [dockerfileLocation, setDockerfileLocation] = React.useState("");
+  const [portsExposes, setPortsExposes] = React.useState("");
+  const [healthCheckPath, setHealthCheckPath] = React.useState("");
 
   const [phase, setPhase] = React.useState<"form" | "launching" | "done">("form");
   const [stepIndex, setStepIndex] = React.useState(0);
@@ -149,6 +161,12 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
     setPickedFullName(picked.fullName ?? null);
     setBranch(picked.branch || "main");
     setBuildPack(picked.buildPack);
+    setDetection(picked.detection ?? null);
+    setBaseDirectory(picked.detection?.suggested_root_directory ?? "");
+    setInstallCommand(picked.detection?.suggested_install_command ?? "");
+    setBuildCommand(picked.detection?.suggested_build_command ?? "");
+    setStartCommand(picked.detection?.suggested_start_command ?? "");
+    setPortsExposes(picked.detection?.suggested_port ? String(picked.detection.suggested_port) : "");
   };
 
   const selectedProject = projects.find((p) => p.uuid === projectUuid);
@@ -232,6 +250,14 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
               project_uuid: targetProjectUuid,
               environment_name: environmentName.trim() || "production",
               server_uuid: serverUuid || undefined,
+              ...(baseDirectory.trim() ? { base_directory: baseDirectory.trim() } : {}),
+              ...(installCommand.trim() ? { install_command: installCommand.trim() } : {}),
+              ...(buildCommand.trim() ? { build_command: buildCommand.trim() } : {}),
+              ...(startCommand.trim() ? { start_command: startCommand.trim() } : {}),
+              ...(publishDirectory.trim() ? { publish_directory: publishDirectory.trim() } : {}),
+              ...(dockerfileLocation.trim() ? { dockerfile_location: dockerfileLocation.trim() } : {}),
+              ...(portsExposes.trim() ? { ports_exposes: portsExposes.trim() } : {}),
+              ...(healthCheckPath.trim() ? { health_check_path: healthCheckPath.trim() } : {}),
             }),
           })
         : await fetch("/api/coolify/applications/public", {
@@ -467,6 +493,70 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div className="mt-5 overflow-hidden rounded-xl border border-border bg-surface-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvanced((value) => !value)}
+                      className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left"
+                    >
+                      <span className="flex items-center gap-2 text-[12.5px] font-medium">
+                        <SlidersHorizontal className="size-3.5 text-muted-foreground" />
+                        Advanced build settings
+                        {detection?.framework_label ? (
+                          <span className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+                            {detection.framework_label}
+                          </span>
+                        ) : null}
+                      </span>
+                      <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", showAdvanced && "rotate-180")} />
+                    </button>
+                    {showAdvanced ? (
+                      <div className="grid gap-3 border-t border-border/60 p-3.5 sm:grid-cols-2">
+                        {detection?.suggested_root_directory || detection?.framework_label ? (
+                          <p className="sm:col-span-2 flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[11.5px] text-muted-foreground">
+                            <Wand2 className="mt-0.5 size-3.5 shrink-0" />
+                            Detected {detection?.framework_label || "framework"}
+                            {detection?.monorepo ? " monorepo" : ""}
+                            {detection?.package_manager ? ` · ${detection.package_manager}` : ""}
+                            {detection?.node_version ? ` · Node ${detection.node_version}` : ""}. You can override every value.
+                          </p>
+                        ) : null}
+                        <div className="space-y-1.5">
+                          <Label htmlFor="base-directory">Root directory</Label>
+                          <Input id="base-directory" value={baseDirectory} onChange={(e) => setBaseDirectory(e.target.value)} placeholder="./" className="font-mono text-[12px]" disabled={phase !== "form"} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="ports-exposes">Port</Label>
+                          <Input id="ports-exposes" value={portsExposes} onChange={(e) => setPortsExposes(e.target.value)} placeholder="3000" className="font-mono text-[12px]" disabled={phase !== "form"} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="install-command">Install command</Label>
+                          <Input id="install-command" value={installCommand} onChange={(e) => setInstallCommand(e.target.value)} placeholder="npm ci" className="font-mono text-[12px]" disabled={phase !== "form"} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="build-command">Build command</Label>
+                          <Input id="build-command" value={buildCommand} onChange={(e) => setBuildCommand(e.target.value)} placeholder="npm run build" className="font-mono text-[12px]" disabled={phase !== "form"} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="start-command">Start command</Label>
+                          <Input id="start-command" value={startCommand} onChange={(e) => setStartCommand(e.target.value)} placeholder="npm run start" className="font-mono text-[12px]" disabled={phase !== "form"} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="publish-directory">Publish directory</Label>
+                          <Input id="publish-directory" value={publishDirectory} onChange={(e) => setPublishDirectory(e.target.value)} placeholder="dist" className="font-mono text-[12px]" disabled={phase !== "form"} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="dockerfile-location">Dockerfile</Label>
+                          <Input id="dockerfile-location" value={dockerfileLocation} onChange={(e) => setDockerfileLocation(e.target.value)} placeholder="/Dockerfile" className="font-mono text-[12px]" disabled={phase !== "form"} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="health-check">Health check path</Label>
+                          <Input id="health-check" value={healthCheckPath} onChange={(e) => setHealthCheckPath(e.target.value)} placeholder="/" className="font-mono text-[12px]" disabled={phase !== "form"} />
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </section>

@@ -17,7 +17,9 @@ const columns = [
       { label: "Dashboard", href: "/dashboard" },
       { label: "Deploy", href: "/deploy" },
       { label: "Databases", href: "/databases" },
+      { label: "Services", href: "/services" },
       { label: "Servers", href: "/servers" },
+      { label: "Status", href: "/status" },
     ],
   },
   {
@@ -82,7 +84,9 @@ export function SiteFooter() {
 
         <div className="mt-12 flex flex-col items-start justify-between gap-2 border-t border-border/60 pt-6 text-[12px] text-muted-foreground sm:flex-row sm:items-center">
           <span>Space · Deploy at the speed of thought</span>
-          <span>Space Cloud platform</span>
+          <Link href="/status" className="transition-colors hover:text-foreground">
+            All systems status
+          </Link>
         </div>
       </div>
     </footer>

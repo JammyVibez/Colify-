@@ -7,7 +7,6 @@ import {
   Database,
   FolderKanban,
   GitBranch,
-  Plus,
   Rocket,
   Server,
   TriangleAlert,
@@ -16,8 +15,10 @@ import {
 import { getDashboardData, activityFromDeployments } from "@/lib/data";
 import { resourceState } from "@/lib/status";
 import { formatDuration, formatRelativeTime, hostnameFromUrl } from "@/lib/utils";
-import { PageHeader } from "@/components/app/page-header";
+import { DashboardHero } from "@/components/app/dashboard-hero";
+import { LiveOpsStrip } from "@/components/app/live-ops-strip";
 import { QuickDeploy } from "@/components/app/quick-deploy";
+import { OnboardingChecklist } from "@/components/app/onboarding-checklist";
 import { DashboardStats } from "@/components/app/dashboard-stats";
 import { DeploymentsChart } from "@/components/app/deployments-chart";
 import { DeployStatusBadge, ResourceStatusBadge, StatusDot } from "@/components/app/status-badge";
@@ -67,31 +68,33 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Overview"
-        title={`Welcome back${data.team?.name ? `, ${data.team.name}` : ""}`}
-        description="Applications, databases, servers, and deployments in your workspace."
-        actions={
-          <>
-            <Button asChild variant="secondary" size="sm">
-              <Link href="/projects">
-                <FolderKanban className="size-3.5" />
-                Projects
-              </Link>
-            </Button>
-            <Button asChild size="sm">
-              <Link href="/deploy">
-                <Plus className="size-3.5" />
-                New deploy
-              </Link>
-            </Button>
-          </>
-        }
+      <DashboardHero
+        teamName={data.team?.name}
+        apps={data.applications.length}
+        appsRunning={appsRunning}
+        databases={data.databases.length}
+        databasesRunning={dbsRunning}
+        servers={data.servers.length}
+        serversOnline={serversOnline}
+        deploys24={deploys24}
       />
+
+      <LiveOpsStrip />
 
       {!data.ok && <ErrorNotice message={data.error} className="mb-5" />}
 
       <QuickDeploy />
+
+      {data.applications.length === 0 ? (
+        <OnboardingChecklist
+          completed={{
+            project: data.projects.length > 0,
+            deploy: data.applications.length > 0,
+            database: data.databases.length > 0,
+            team: false,
+          }}
+        />
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <DashboardStats

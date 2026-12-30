@@ -29,8 +29,11 @@ export function Starfield({ density = 1, className }: { density?: number; classN
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const stars = makeStars(Math.round(90 * density));
+    const stars = makeStars(Math.round((window.innerWidth < 640 ? 45 : 90) * density));
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
+    let running = false;
+    let visible = true;
     let w = 0;
     let h = 0;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -42,34 +45,62 @@ export function Starfield({ density = 1, className }: { density?: number; classN
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!running) draw();
     };
 
     const draw = () => {
       ctx.clearRect(0, 0, w, h);
       for (const star of stars) {
-        star.y -= star.speed / 60;
+        if (!reduce) star.y -= star.speed / 60;
         if (star.y < 0) star.y = 1;
         ctx.beginPath();
         ctx.arc(star.x * w, star.y * h, star.r, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(255,255,255,${star.a})`;
         ctx.fill();
       }
-      raf = window.requestAnimationFrame(draw);
+    };
+
+    const loop = () => {
+      draw();
+      raf = window.requestAnimationFrame(loop);
+    };
+
+    const start = () => {
+      if (running || reduce || !visible || document.hidden) return;
+      running = true;
+      raf = window.requestAnimationFrame(loop);
+    };
+
+    const stop = () => {
+      running = false;
+      window.cancelAnimationFrame(raf);
+      raf = 0;
+    };
+
+    const onVisibility = () => {
+      if (document.hidden || !visible) stop();
+      else start();
     };
 
     resize();
     window.addEventListener("resize", resize);
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      draw();
-      window.cancelAnimationFrame(raf);
-    } else {
-      raf = window.requestAnimationFrame(draw);
-    }
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible = entry?.isIntersecting ?? true;
+        if (visible) start();
+        else stop();
+      },
+      { threshold: 0 },
+    );
+    observer.observe(canvas);
 
     return () => {
-      window.cancelAnimationFrame(raf);
+      stop();
+      observer.disconnect();
       window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [density]);
 

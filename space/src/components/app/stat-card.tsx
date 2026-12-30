@@ -37,6 +37,7 @@ export function StatCard({
   hint,
   accent = "violet",
   delay = 0,
+  meter,
 }: {
   label: string;
   value: number;
@@ -45,12 +46,13 @@ export function StatCard({
   hint?: React.ReactNode;
   accent?: "violet" | "cyan" | "emerald" | "amber";
   delay?: number;
+  meter?: number;
 }) {
   const accentClass = {
     violet: "from-zinc-800/20 to-transparent text-foreground",
     cyan: "from-[#a1a1aa]/20 to-transparent text-foreground/80",
-    emerald: "from-foreground to-transparent text-foreground",
-    amber: "from-foreground to-transparent text-foreground",
+    emerald: "from-foreground/25 to-transparent text-foreground",
+    amber: "from-foreground/25 to-transparent text-foreground",
   }[accent];
 
   return (
@@ -74,6 +76,16 @@ export function StatCard({
         <AnimatedNumber value={value} suffix={suffix} />
       </p>
       {hint && <div className="relative mt-2 text-[12px] text-muted-foreground">{hint}</div>}
+      {meter !== undefined && (
+        <div className="relative mt-3 h-1 overflow-hidden rounded-full bg-surface-3">
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${Math.round(Math.min(1, Math.max(0, meter)) * 100)}%` }}
+            transition={{ duration: 0.9, delay: delay + 0.1, ease: [0.22, 1, 0.36, 1] }}
+            className="h-full rounded-full bg-foreground/70"
+          />
+        </div>
+      )}
     </motion.div>
   );
 }

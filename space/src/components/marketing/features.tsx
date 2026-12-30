@@ -54,8 +54,13 @@ function FeatureCard({
     <StaggerItem className={className}>
       <motion.div
         whileHover={{ y: -4 }}
+        onMouseMove={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+          event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
+        }}
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="card-glow group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl sm:p-6"
+        className="card-glow spotlight group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl sm:p-6"
       >
         <div className="pointer-events-none absolute -right-16 -top-16 size-44 rounded-full bg-primary/10 opacity-60 blur-3xl transition-opacity duration-500 group-hover:opacity-100" />
         <IconTile icon={icon} />

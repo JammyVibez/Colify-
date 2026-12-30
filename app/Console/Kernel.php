@@ -74,6 +74,8 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(60)
             ->runInBackground();
         $this->scheduleInstance->command('sanctum:prune-expired --hours=1')->hourly()->onOneServer();
+        $this->scheduleInstance->command('space:alerts')->everyFiveMinutes()->onOneServer()->withoutOverlapping(5);
+        $this->scheduleInstance->command('space:previews:prune')->dailyAt('03:40')->onOneServer();
         $this->scheduleInstance->command('cleanup:database-import-uploads')->hourly()->onOneServer();
         // Deletes upload chunks older than an hour (config/chunk-upload.php), so a more frequent run only starts more PHP processes.
         $this->scheduleInstance->command('uploads:clear')->hourly();

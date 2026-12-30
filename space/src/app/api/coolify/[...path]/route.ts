@@ -18,9 +18,10 @@ async function forward(request: NextRequest, ctx: Ctx) {
   const search = request.nextUrl.search || "";
   const target = `${coolifyBaseUrl()}/api/v1/${encoded}${search}`;
 
+  const wantsStream = request.headers.get("accept")?.includes("text/event-stream") ?? false;
   const headers: Record<string, string> = {
     Authorization: `Bearer ${session.token}`,
-    Accept: "application/json",
+    Accept: wantsStream ? "text/event-stream" : "application/json",
   };
   const contentType = request.headers.get("content-type");
   if (contentType) headers["Content-Type"] = contentType;
@@ -37,8 +38,20 @@ async function forward(request: NextRequest, ctx: Ctx) {
       headers,
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(60_000),
+      signal: wantsStream ? undefined : AbortSignal.timeout(60_000),
     });
+
+    if (wantsStream) {
+      return new Response(res.body, {
+        status: res.status,
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
+    }
 
     const text = await res.text();
     const responseHeaders = new Headers();

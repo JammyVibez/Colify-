@@ -1,4 +1,5 @@
-import { apiGet, asArray } from "./coolify";
+import { cache } from "react";
+import { apiGet, asArray, coolifyBaseUrl } from "./coolify";
 import type {
   Application,
   DashboardData,
@@ -15,6 +16,12 @@ import type {
   PlanPayload,
   ProfilePayload,
   AdminOverview,
+  ServiceTemplateCatalog,
+  UsagePayload,
+  PlatformStatus,
+  AuditEventRow,
+  CostPayload,
+  SpaceAlertsPayload,
 } from "./types";
 
 export type LoadResult<T> = T & { ok: boolean; error: string | null };
@@ -48,10 +55,9 @@ function extractDeployments(payload: unknown, appName?: string): DeploymentRecor
 }
 
 export async function getDashboardData(): Promise<LoadResult<DashboardData>> {
-  const [apps, dbs, svcs, srvs, projects, team, active] = await Promise.all([
+  const [apps, dbs, srvs, projects, team, active] = await Promise.all([
     apiGet<Application[]>("/applications"),
     apiGet<Database[]>("/databases"),
-    apiGet<Service[]>("/services"),
     apiGet<Server[]>("/servers"),
     apiGet<Project[]>("/projects"),
     apiGet<Team>("/team"),
@@ -87,7 +93,7 @@ export async function getDashboardData(): Promise<LoadResult<DashboardData>> {
   return {
     applications,
     databases: asArray<Database>(dbs.data),
-    services: asArray<Service>(svcs.data),
+    services: [],
     servers: asArray<Server>(srvs.data),
     projects: asArray<Project>(projects.data),
     deployments,
@@ -143,6 +149,107 @@ export async function getApplicationDetail(uuid: string): Promise<
 export async function getDatabases(): Promise<LoadResult<{ data: Database[] }>> {
   const res = await apiGet<Database[]>("/databases");
   return { data: asArray<Database>(res.data), ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getServices(): Promise<LoadResult<{ data: Service[] }>> {
+  const res = await apiGet<Service[]>("/services");
+  return { data: asArray<Service>(res.data), ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getServiceTemplates(params?: {
+  q?: string;
+  category?: string;
+  page?: number;
+}): Promise<LoadResult<{ catalog: ServiceTemplateCatalog | null }>> {
+  const search = new URLSearchParams();
+  if (params?.q) search.set("q", params.q);
+  if (params?.category && params.category !== "all") search.set("category", params.category);
+  if (params?.page && params.page > 1) search.set("page", String(params.page));
+  const suffix = search.toString() ? `?${search.toString()}` : "";
+  const res = await apiGet<ServiceTemplateCatalog>(`/services/templates${suffix}`);
+  return { catalog: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getServiceDetail(uuid: string): Promise<
+  LoadResult<{
+    service: Service | null;
+    envs: EnvVar[];
+    applications: Record<string, unknown>[];
+    databases: Record<string, unknown>[];
+  }>
+> {
+  const [serviceRes, envsRes, appsRes, dbsRes] = await Promise.all([
+    apiGet<Service>(`/services/${encodeURIComponent(uuid)}`),
+    apiGet<EnvVar[]>(`/services/${encodeURIComponent(uuid)}/envs`),
+    apiGet<unknown>(`/services/${encodeURIComponent(uuid)}/applications`),
+    apiGet<unknown>(`/services/${encodeURIComponent(uuid)}/databases`),
+  ]);
+  return {
+    service: serviceRes.data,
+    envs: asArray<EnvVar>(envsRes.data),
+    applications: asArray<Record<string, unknown>>(appsRes.data),
+    databases: asArray<Record<string, unknown>>(dbsRes.data),
+    ok: serviceRes.ok,
+    error: serviceRes.ok ? null : (serviceRes.error ?? null),
+  };
+}
+
+export async function getUsage(): Promise<LoadResult<{ usage: UsagePayload | null }>> {
+  const res = await apiGet<UsagePayload>("/usage");
+  return { usage: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getCost(): Promise<LoadResult<{ cost: CostPayload | null }>> {
+  const res = await apiGet<CostPayload>("/space/ops/cost");
+  return { cost: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getAlerts(): Promise<LoadResult<{ alerts: SpaceAlertsPayload | null }>> {
+  const res = await apiGet<SpaceAlertsPayload>("/space/ops/alerts");
+  return { alerts: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getPlatformStatus(): Promise<PlatformStatus | null> {
+  try {
+    const res = await fetch(`${coolifyBaseUrl()}/api/v1/status`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as PlatformStatus;
+  } catch {
+    return null;
+  }
+}
+
+export async function getAuditEvents(params?: { limit?: number; search?: string }): Promise<LoadResult<{ data: AuditEventRow[] }>> {
+  const search = new URLSearchParams();
+  search.set("per_page", String(params?.limit ?? 50));
+  if (params?.search) search.set("search", params.search);
+  const res = await apiGet<unknown>(`/audit-events?${search.toString()}`);
+  const payload = res.data;
+  const list = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data)
+      ? (payload as { data: unknown[] }).data
+      : [];
+  return { data: asArray<AuditEventRow>(list), ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getDatabaseDetail(uuid: string): Promise<
+  LoadResult<{ database: Database | null; envs: EnvVar[] }>
+> {
+  const [databaseRes, envsRes] = await Promise.all([
+    apiGet<Database>(`/databases/${encodeURIComponent(uuid)}`),
+    apiGet<EnvVar[]>(`/databases/${encodeURIComponent(uuid)}/envs`),
+  ]);
+  return {
+    database: databaseRes.data,
+    envs: asArray<EnvVar>(envsRes.data),
+    ok: databaseRes.ok,
+    error: databaseRes.ok ? null : (databaseRes.error ?? null),
+  };
 }
 
 export async function getServers(): Promise<LoadResult<{ data: Server[] }>> {
@@ -235,12 +342,12 @@ export async function getDeployments(): Promise<LoadResult<{ data: DeploymentRec
   return { data: merged, ok: !failed, error: failed };
 }
 
-export async function getTeam(): Promise<
+export const getTeam = cache(async (): Promise<
   LoadResult<{
     team: Team | null;
     members: TeamMember[];
   }>
-> {
+> => {
   const [teamRes, membersRes] = await Promise.all([
     apiGet<Team>("/team"),
     apiGet<TeamMember[]>("/team/members"),
@@ -251,7 +358,7 @@ export async function getTeam(): Promise<
     ok: teamRes.ok,
     error: teamRes.ok ? null : (teamRes.error ?? null),
   };
-}
+});
 
 export async function getPlan(): Promise<LoadResult<{ plan: PlanPayload | null }>> {
   const res = await apiGet<PlanPayload>("/plan");

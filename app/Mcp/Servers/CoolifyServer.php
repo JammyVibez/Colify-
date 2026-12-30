@@ -34,6 +34,7 @@ use App\Mcp\Tools\GetServerResources;
 use App\Mcp\Tools\GetService;
 use App\Mcp\Tools\GetServiceApplication;
 use App\Mcp\Tools\GetServiceDatabase;
+use App\Mcp\Tools\GetSpaceCost;
 use App\Mcp\Tools\GetVulnerabilities;
 use App\Mcp\Tools\ListApplicationPreviews;
 use App\Mcp\Tools\ListApplications;
@@ -59,6 +60,7 @@ use App\Mcp\Tools\ListServiceDatabases;
 use App\Mcp\Tools\ListServices;
 use App\Mcp\Tools\ListServiceTemplates;
 use App\Mcp\Tools\ListSharedEnvKeys;
+use App\Mcp\Tools\ListSpaceAlerts;
 use App\Mcp\Tools\ListStorages;
 use App\Mcp\Tools\ListTags;
 use App\Mcp\Tools\ListTeamMembers;
@@ -87,7 +89,9 @@ use App\Mcp\Tools\ManageService;
 use App\Mcp\Tools\ManageSharedEnv;
 use App\Mcp\Tools\ManageStorage;
 use App\Mcp\Tools\ManageTags;
+use App\Mcp\Tools\RecoverApplication;
 use App\Mcp\Tools\RollbackApplication;
+use App\Mcp\Tools\ScaleSpaceApplication;
 use App\Mcp\Tools\SearchResources;
 use App\Services\Access\AccessResolver;
 use Laravel\Mcp\Server;
@@ -190,6 +194,8 @@ MD;
         ManageDatabase::class,
         GetDatabaseImport::class,
         ListServiceTemplates::class,
+        GetSpaceCost::class,
+        ListSpaceAlerts::class,
         CreateService::class,
         ManageService::class,
         ManageEnv::class,
@@ -200,6 +206,8 @@ MD;
         ManagePreview::class,
         GetApplicationPreview::class,
         RollbackApplication::class,
+        RecoverApplication::class,
+        ScaleSpaceApplication::class,
         ListRollbackImages::class,
         ManageScheduledTask::class,
         ManageBackup::class,

@@ -286,3 +286,195 @@ export type AdminOverview = {
   applications: AdminApplicationRow[];
   deployments: AdminDeploymentRow[];
 };
+
+export type ServiceTemplate = {
+  id: string;
+  name: string;
+  slogan?: string | null;
+  category: string;
+  tags: string[];
+  logo?: string | null;
+  logo_url?: string | null;
+  documentation?: string | null;
+  minversion?: string | null;
+  updated_at?: string | null;
+};
+
+export type ServiceTemplateDetail = ServiceTemplate & {
+  compose?: string | null;
+  envs?: string | null;
+  port?: number | null;
+};
+
+export type ServiceTemplateCatalog = {
+  data: ServiceTemplate[];
+  categories: { id: string; count: number }[];
+  total: number;
+  page: number;
+  per_page: number;
+};
+
+export type MetricPoint = [number, number];
+
+export type MetricSeries = {
+  points: MetricPoint[];
+  unit: string;
+  current: number | null;
+};
+
+export type MetricsPayload = {
+  enabled: boolean;
+  online: boolean;
+  minutes: number;
+  series: Record<string, MetricSeries>;
+  message?: string;
+};
+
+export type UsagePayload = {
+  plan: PlanId;
+  plan_label: string;
+  price: number | null;
+  period: string;
+  limits: { applications: number | null; projects: number | null };
+  usage: {
+    applications: number;
+    projects: number;
+    databases: number;
+    services: number;
+    servers: number;
+  };
+  deployments: {
+    total: number;
+    successful: number;
+    failed: number;
+    success_rate: number | null;
+    build_minutes: number;
+    window_days: number;
+  };
+  generated_at: string;
+};
+
+export type PlatformStatus = {
+  ok: boolean;
+  status: "operational" | "degraded" | string;
+  components: { id: string; name: string; status: string }[];
+  version?: string | null;
+  updated_at: string;
+};
+
+export type TeamInvitation = {
+  uuid: string;
+  email: string;
+  role: string;
+  via: string;
+  link?: string | null;
+  created_at?: string | null;
+  expires_at?: string | null;
+};
+
+export type AuditEventRow = {
+  id: number;
+  actor: string | null;
+  actor_email?: string | null;
+  event: string;
+  team_id: number | null;
+  target_type?: string | null;
+  target_uuid?: string | null;
+  metadata?: Record<string, unknown> | null;
+  created_at: string | null;
+  [key: string]: unknown;
+};
+
+export type CostLineItem = {
+  id: string;
+  label: string;
+  quantity: number;
+  unit_cents: number;
+  total_cents: number;
+};
+
+export type CostPayload = {
+  currency: string;
+  plan: PlanId;
+  line_items: CostLineItem[];
+  subtotal_cents: number;
+  forecast_cents: number;
+  budget: {
+    monthly_budget_cents: number;
+    spend_cap_cents: number | null;
+    alert_percent: number;
+    used_percent: number;
+    remaining_cents: number;
+    cap_reached: boolean;
+  };
+  suggestions: string[];
+  generated_at: string;
+};
+
+export type SpaceAlertRule = {
+  uuid: string;
+  name: string;
+  type: string;
+  target_type?: string | null;
+  target_uuid?: string | null;
+  metric?: string | null;
+  comparator?: string | null;
+  threshold?: number | null;
+  window_minutes: number;
+  channels?: string[] | null;
+  webhook_url?: string | null;
+  enabled: boolean;
+  last_triggered_at?: string | null;
+  created_at?: string | null;
+};
+
+export type SpaceAlertEvent = {
+  uuid: string;
+  rule_id?: number | null;
+  severity: string;
+  title: string;
+  body?: string | null;
+  metadata?: Record<string, unknown> | null;
+  acknowledged_at?: string | null;
+  created_at?: string | null;
+};
+
+export type SpaceAlertsPayload = {
+  rules: SpaceAlertRule[];
+  events: SpaceAlertEvent[];
+  channels: string[];
+};
+
+export type MigrationPlan = {
+  provider: string;
+  repo: string;
+  branch: string;
+  detected: Record<string, unknown>;
+  steps: string[];
+  warnings: string[];
+  suggested: {
+    name: string;
+    build_pack: string;
+    port: number;
+    install_command?: string | null;
+    build_command?: string | null;
+    start_command?: string | null;
+    base_directory?: string | null;
+  };
+};
+
+export type LiveSnapshot = {
+  at: string;
+  deployments: DeploymentRecord[];
+  alerts: Pick<SpaceAlertEvent, "uuid" | "severity" | "title" | "created_at">[];
+  applications: { uuid: string; name: string; status: string | null; fqdn: string | null }[];
+  services: { uuid: string; name: string; status: string | null }[];
+  previews: {
+    uuid: string;
+    application_uuid: string | null;
+    pull_request_id: number;
+    status: string | null;
+    fqdn: string | null;
+  }[];
+  cost: CostPayload;
+};

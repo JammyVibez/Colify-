@@ -7,12 +7,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
+export type BuildDetection = {
+  framework?: string;
+  framework_label?: string;
+  package_manager?: string | null;
+  monorepo?: boolean;
+  suggested_root_directory?: string | null;
+  suggested_build_pack?: "railpack" | "dockerfile" | "static" | "dockercompose";
+  suggested_port?: number | null;
+  suggested_install_command?: string | null;
+  suggested_build_command?: string | null;
+  suggested_start_command?: string | null;
+  node_version?: string | null;
+  has_dockerfile?: boolean;
+  has_compose?: boolean;
+};
+
 export type PickedRepo = {
   url: string;
   branch: string;
   buildPack: "railpack" | "dockerfile" | "static" | "dockercompose";
   fullName?: string;
   private?: boolean;
+  detection?: BuildDetection;
 };
 
 type GithubStatus = {
@@ -39,6 +56,7 @@ type RepositoryDetail = {
   branches: string[];
   build_pack: PickedRepo["buildPack"];
   git_repository: string;
+  detection?: BuildDetection;
 };
 
 type Props = {
@@ -149,6 +167,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
         buildPack: body.build_pack,
         fullName: body.full_name,
         private: body.private,
+        detection: body.detection,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read this repository.");
@@ -166,6 +185,7 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
         buildPack: selected.build_pack,
         fullName: selected.full_name,
         private: selected.private,
+        detection: selected.detection,
       });
     }
   };

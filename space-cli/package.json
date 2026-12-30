@@ -1,0 +1,14 @@
+{
+  "name": "@space/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Space CLI: deploy, inspect, and roll back from the terminal.",
+  "type": "module",
+  "bin": {
+    "space": "./bin/space.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

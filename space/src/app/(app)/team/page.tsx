@@ -1,10 +1,10 @@
-import { Crown, Mail, ShieldCheck, Users } from "lucide-react";
-import { getTeam } from "@/lib/data";
+import { ShieldCheck, Users } from "lucide-react";
+import { getProfile, getTeam } from "@/lib/data";
 import { formatRelativeTime } from "@/lib/utils";
 import { PageHeader } from "@/components/app/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/app/empty-state";
+import { TeamManagement } from "@/components/app/team-management";
 
 export const metadata = { title: "Team" };
 
@@ -19,15 +19,19 @@ function initials(name?: string | null) {
 }
 
 export default async function TeamPage() {
-  const { team, members, ok, error } = await getTeam();
+  const [{ team, members, ok, error }, profileRes] = await Promise.all([getTeam(), getProfile()]);
   const teamName = team?.name || "Space workspace";
+  const currentEmail = profileRes.profile?.user.email?.toLowerCase();
+  const currentMember = members.find((member) => member.email?.toLowerCase() === currentEmail);
+  const currentRole = (currentMember?.role || "member").toLowerCase();
+  const canManage = currentRole === "owner" || currentRole === "admin";
 
   return (
     <div>
       <PageHeader
         eyebrow="Workspace"
         title="Team"
-        description={`People with access to ${teamName}.`}
+        description={`People with access to ${teamName}. Invite teammates, change roles, and review every change.`}
         actions={
           <Badge variant="outline" className="h-8 gap-1.5 px-3 text-xs">
             <Users className="size-3.5" />
@@ -37,7 +41,7 @@ export default async function TeamPage() {
       />
 
       <div className="grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
-        <Card>
+        <Card className="self-start">
           <CardContent className="p-5">
             <div className="flex items-center gap-3">
               <span className="flex size-12 items-center justify-center rounded-2xl bg-cosmic text-base font-bold text-white shadow-[0_10px_28px_-8px_rgba(161,161,170,0.85)]">
@@ -57,9 +61,9 @@ export default async function TeamPage() {
                 <dd className="font-mono text-[11.5px]">{team?.uuid || team?.id || "—"}</dd>
               </div>
               <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">Plan</dt>
+                <dt className="text-muted-foreground">Your role</dt>
                 <dd>
-                  <Badge variant="primary">Space Cloud</Badge>
+                  <Badge variant={canManage ? "primary" : "outline"}>{currentRole}</Badge>
                 </dd>
               </div>
               <div className="flex items-center justify-between">
@@ -69,9 +73,7 @@ export default async function TeamPage() {
               <div className="flex items-center justify-between">
                 <dt className="text-muted-foreground">Connection</dt>
                 <dd>
-                  <Badge variant={ok ? "success" : "warning"}>
-                    {ok ? "API connected" : "API unreachable"}
-                  </Badge>
+                  <Badge variant={ok ? "success" : "warning"}>{ok ? "API connected" : "API unreachable"}</Badge>
                 </dd>
               </div>
             </dl>
@@ -82,57 +84,20 @@ export default async function TeamPage() {
                 Role-based access
               </p>
               <p className="mt-1.5">
-                Owners, admins, and members each see only what their role allows.
+                Owners and admins manage people and every resource. Members deploy and read. Every change is recorded in
+                the audit log.
               </p>
             </div>
+
+            {!ok ? (
+              <p className="mt-4 border-t border-border/70 pt-3 text-[11.5px] text-muted-foreground">
+                {error || "Could not load team details."}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-5">
-            <h2 className="text-[15px] font-semibold tracking-tight">Members</h2>
-            {members.length === 0 ? (
-              <div className="mt-4">
-                <EmptyState
-                  icon={Users}
-                  title="No members found"
-                  description="Your token can read the team, but no members were returned."
-                />
-              </div>
-            ) : (
-              <div className="mt-3 divide-y divide-border/60">
-                {members.map((member) => {
-                  const role = (member.role || "member").toLowerCase();
-                  return (
-                    <div key={String(member.id)} className="flex items-center gap-3 py-3.5 first:pt-2">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-700 to-zinc-400 text-[12px] font-bold text-white">
-                        {initials(member.name || member.email)}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-medium">
-                          {member.name || member.email || "Member"}
-                        </p>
-                        <p className="flex items-center gap-1.5 truncate text-[11.5px] text-muted-foreground">
-                          <Mail className="size-3" />
-                          {member.email || "—"}
-                        </p>
-                      </div>
-                      <Badge variant={role === "owner" ? "primary" : role === "admin" ? "cosmic" : "outline"}>
-                        {role === "owner" && <Crown className="size-3" />}
-                        {role}
-                      </Badge>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {!ok && (
-              <p className="mt-4 border-t border-border/70 pt-3 text-[11.5px] text-muted-foreground">
-                {error || "Could not load team members."}
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        <TeamManagement members={members} canManage={canManage} />
       </div>
     </div>
   );

@@ -14,11 +14,18 @@ import { cn } from "@/lib/utils";
 export function EnvManager({
   applicationUuid,
   envs,
+  basePath,
+  title = "Environment variables",
+  description,
 }: {
   applicationUuid: string;
   envs: EnvVar[];
+  basePath?: string;
+  title?: string;
+  description?: string;
 }) {
   const router = useRouter();
+  const resourcePath = basePath ?? `applications/${encodeURIComponent(applicationUuid)}`;
   // Coolify keeps a preview copy of every normal variable. Group both rows by key so
   // the list shows one entry per variable, and delete removes the copies together.
   const groupRows = React.useCallback((list: EnvVar[]) => {
@@ -64,7 +71,7 @@ export function EnvManager({
     setPending(true);
     setError(null);
     try {
-      const res = await fetch(`/api/coolify/applications/${encodeURIComponent(applicationUuid)}/envs`, {
+      const res = await fetch(`/api/coolify/${resourcePath}/envs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key, value: valueValue, is_preview: isPreview }),
@@ -107,7 +114,7 @@ export function EnvManager({
     try {
       for (const uuid of uuids) {
         const res = await fetch(
-          `/api/coolify/applications/${encodeURIComponent(applicationUuid)}/envs/${encodeURIComponent(uuid)}`,
+          `/api/coolify/${resourcePath}/envs/${encodeURIComponent(uuid)}`,
           { method: "DELETE" },
         );
         if (res.ok || res.status === 404) continue;
@@ -130,9 +137,9 @@ export function EnvManager({
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-[15px] font-semibold tracking-tight">Environment variables</h3>
+          <h3 className="text-[15px] font-semibold tracking-tight">{title}</h3>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            {rows.length} variable{rows.length === 1 ? "" : "s"} · stored in your Space workspace
+            {description ?? `${rows.length} variable${rows.length === 1 ? "" : "s"} · stored in your Space workspace`}
           </p>
         </div>
         <Button size="sm" variant={adding ? "secondary" : "default"} onClick={() => setAdding((v) => !v)}>

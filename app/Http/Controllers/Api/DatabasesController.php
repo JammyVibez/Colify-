@@ -31,6 +31,8 @@ use App\Models\StandaloneSqlite;
 use App\Models\SwarmDocker;
 use App\Rules\DockerImageFormat;
 use App\Support\ResourceStartActivity;
+use App\Support\SpaceDeployer;
+use App\Support\SpacePlans;
 use App\Support\ValidationPatterns;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -2228,6 +2230,14 @@ class DatabasesController extends Controller
         }
         // StandalonePostgresql stands for every database type: they share one policy.
         $this->authorize('create', [StandalonePostgresql::class, $environment]);
+        if (blank($serverUuid) && SpacePlans::isSpaceAccount($request->user())) {
+            try {
+                $serverUuid = SpaceDeployer::platformServer($project)->uuid;
+                $request->offsetSet('server_uuid', $serverUuid);
+            } catch (\Throwable) {
+                // The 404 below explains that no server is available.
+            }
+        }
         $server = Server::whereTeamId($teamId)->whereUuid($serverUuid)->first();
         if (! $server) {
             return response()->json(['message' => 'Server not found.'], 404);
@@ -3302,6 +3312,64 @@ class DatabasesController extends Controller
         } catch (\Exception $e) {
             return response()->json(['message' => 'Failed to delete backup execution.'], 500);
         }
+    }
+
+    #[OA\Post(
+        summary: 'Run a database backup',
+        description: 'Queue the backup schedule now. The backup runs on the database server and its execution appears in the backup history.',
+        path: '/databases/{uuid}/backups/{scheduled_backup_uuid}/run',
+        operationId: 'run-database-backup',
+        security: [
+            ['bearerAuth' => []],
+        ],
+        tags: ['Databases'],
+        parameters: [
+            new OA\Parameter(name: 'uuid', in: 'path', required: true, description: 'UUID of the database', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'scheduled_backup_uuid', in: 'path', required: true, description: 'UUID of the backup configuration', schema: new OA\Schema(type: 'string')),
+        ],
+        responses: [
+            new OA\Response(response: 202, description: 'Backup queued', content: new OA\JsonContent(type: 'object', properties: [
+                new OA\Property(property: 'message', type: 'string'),
+                new OA\Property(property: 'uuid', type: 'string'),
+            ])),
+            new OA\Response(response: 404, description: 'Database or backup configuration not found.'),
+        ]
+    )]
+    public function run_backup(Request $request, string $uuid, string $scheduledBackupUuid): JsonResponse
+    {
+        $teamId = getTeamIdFromToken();
+        if (is_null($teamId)) {
+            return invalidTokenResponse();
+        }
+
+        $database = queryDatabaseByUuidWithinTeam($uuid, $teamId);
+        if (! $database) {
+            return response()->json(['message' => 'Database not found.'], 404);
+        }
+
+        $this->authorize('update', $database);
+
+        $backup = ScheduledDatabaseBackup::ownedByCurrentTeamAPI($teamId)
+            ->where('database_id', $database->id)
+            ->where('database_type', $database->getMorphClass())
+            ->where('uuid', $scheduledBackupUuid)
+            ->first();
+        if (! $backup) {
+            return response()->json(['message' => 'Backup schedule not found.'], 404);
+        }
+
+        dispatch(new DatabaseBackupJob($backup));
+
+        auditLog('api.database.backup_started', [
+            'team_id' => $teamId,
+            'database_uuid' => $database->uuid,
+            'backup_uuid' => $backup->uuid,
+        ]);
+
+        return response()->json([
+            'message' => 'Backup started.',
+            'uuid' => $backup->uuid,
+        ], 202);
     }
 
     #[OA\Get(

@@ -4,6 +4,8 @@ import { ArrowLeft, ExternalLink, GitBranch, Play, RotateCw, Rocket, Square } fr
 import { getApplicationDetail } from "@/lib/data";
 import { formatDateTime, hostnameFromUrl } from "@/lib/utils";
 import { ApiActionButton } from "@/components/app/api-action-button";
+import { OneClickRecovery } from "@/components/app/one-click-recovery";
+import { DeploymentRollbackButton } from "@/components/app/deployment-rollback-button";
 import { ApplicationTabs } from "@/components/app/application-tabs";
 import { ResourceIcon } from "@/components/app/resource-icon";
 import { ResourceStatusBadge } from "@/components/app/status-badge";
@@ -96,6 +98,11 @@ export default async function ApplicationDetailPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {deployments[0]?.status === "failed" ? (
+            <OneClickRecovery applicationUuid={application.uuid} label="Recover" />
+          ) : (
+            <DeploymentRollbackButton applicationUuid={application.uuid} quick />
+          )}
           <ApiActionButton
             endpoint="deploy"
             body={{ uuid: application.uuid }}

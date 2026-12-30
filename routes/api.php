@@ -18,8 +18,10 @@ use App\Http\Controllers\Api\HetznerController;
 use App\Http\Controllers\Api\HostingerController;
 use App\Http\Controllers\Api\InstanceEmailSettingsController;
 use App\Http\Controllers\Api\IntegrationTokensController;
+use App\Http\Controllers\Api\MetricsController;
 use App\Http\Controllers\Api\NotificationsController;
 use App\Http\Controllers\Api\OtherController;
+use App\Http\Controllers\Api\PlatformStatusController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ResourcesController;
 use App\Http\Controllers\Api\S3StoragesController;
@@ -39,9 +41,12 @@ use App\Http\Controllers\Api\ServerTransferController;
 use App\Http\Controllers\Api\ServiceApplicationsController;
 use App\Http\Controllers\Api\ServiceDatabasesController;
 use App\Http\Controllers\Api\ServicesController;
+use App\Http\Controllers\Api\ServiceTemplatesController;
 use App\Http\Controllers\Api\SharedEnvironmentVariablesController;
 use App\Http\Controllers\Api\SpaceController;
 use App\Http\Controllers\Api\SpaceGithubController;
+use App\Http\Controllers\Api\SpaceOpsController;
+use App\Http\Controllers\Api\SpaceUsageController;
 use App\Http\Controllers\Api\TagsController;
 use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\VolumeBackupsController;
@@ -55,6 +60,7 @@ Route::group([
     'prefix' => 'v1',
 ], function () {
     Route::get('/health', [OtherController::class, 'healthcheck']);
+    Route::get('/status', [PlatformStatusController::class, 'show'])->middleware('throttle:60,1');
 });
 
 Route::post('/feedback', [OtherController::class, 'feedback'])
@@ -78,17 +84,36 @@ Route::group([
 
     // Space billing plans and platform admin.
     Route::get('/plan', [SpaceController::class, 'plan'])->middleware(['api.ability:read']);
+    Route::get('/usage', [SpaceUsageController::class, 'show'])->middleware(['api.ability:read']);
     Route::post('/plan', [SpaceController::class, 'updatePlan'])->middleware(['api.ability:write']);
     Route::get('/space/profile', [SpaceController::class, 'profile'])->middleware(['api.ability:read']);
     Route::patch('/space/profile', [SpaceController::class, 'updateProfile'])->middleware(['api.ability:write']);
     Route::post('/space/profile/password', [SpaceController::class, 'updatePassword'])->middleware(['api.ability:write']);
-    Route::post('/space/assistant', [SpaceController::class, 'assistant'])->middleware(['api.ability:write']);
+    Route::post('/space/assistant', [SpaceController::class, 'assistant'])->middleware(['api.ability:write', 'space.spend-cap']);
+    Route::get('/space/ops/cost', [SpaceOpsController::class, 'cost'])->middleware(['api.ability:read']);
+    Route::patch('/space/ops/budget', [SpaceOpsController::class, 'updateBudget'])->middleware(['api.ability:write']);
+    Route::get('/space/ops/alerts', [SpaceOpsController::class, 'alerts'])->middleware(['api.ability:read']);
+    Route::post('/space/ops/alerts', [SpaceOpsController::class, 'storeAlert'])->middleware(['api.ability:write']);
+    Route::patch('/space/ops/alerts/{uuid}', [SpaceOpsController::class, 'updateAlert'])->middleware(['api.ability:write']);
+    Route::delete('/space/ops/alerts/{uuid}', [SpaceOpsController::class, 'destroyAlert'])->middleware(['api.ability:delete']);
+    Route::post('/space/ops/alerts/{uuid}/test', [SpaceOpsController::class, 'testAlert'])->middleware(['api.ability:write']);
+    Route::post('/space/ops/alerts/events/{uuid}/acknowledge', [SpaceOpsController::class, 'acknowledgeEvent'])->middleware(['api.ability:write']);
+    Route::patch('/space/ops/applications/{uuid}/scale', [SpaceOpsController::class, 'scaleApplication'])->middleware(['api.ability:write']);
+    Route::post('/space/ops/applications/{uuid}/recover', [SpaceOpsController::class, 'recoverApplication'])->middleware(['api.ability:deploy', 'space.spend-cap']);
+    Route::post('/space/ops/applications/{uuid}/env', [SpaceOpsController::class, 'importEnvironment'])->middleware(['api.ability:write']);
+    Route::post('/space/ops/applications/{uuid}/previews/{pull_request_id}/data', [SpaceOpsController::class, 'previewData'])->middleware(['api.ability:write', 'api.ability:deploy', 'space.spend-cap']);
+    Route::post('/space/ops/databases/{uuid}/branch', [SpaceOpsController::class, 'branchDatabase'])->middleware(['api.ability:write', 'api.ability:deploy', 'space.spend-cap']);
+    Route::post('/space/ops/migrations/plan', [SpaceOpsController::class, 'migrationPlan'])->middleware(['api.ability:write']);
+    Route::post('/space/ops/migrations/{uuid}/run', [SpaceOpsController::class, 'runMigration'])->middleware(['api.ability:write', 'space.spend-cap']);
+    Route::get('/space/ops/live', [SpaceOpsController::class, 'live'])->middleware(['api.ability:read']);
+    Route::get('/space/ops/logs/{uuid}', [SpaceOpsController::class, 'logsStream'])->middleware(['api.ability:read']);
     Route::get('/space/github', [SpaceGithubController::class, 'show'])->middleware(['api.ability:read']);
     Route::post('/space/github/token', [SpaceGithubController::class, 'storeToken'])->middleware(['api.ability:write']);
     Route::delete('/space/github', [SpaceGithubController::class, 'destroy'])->middleware(['api.ability:write']);
     Route::get('/space/github/repositories', [SpaceGithubController::class, 'repositories'])->middleware(['api.ability:read']);
-    Route::post('/space/github/deploy', [SpaceGithubController::class, 'deploy'])->middleware(['api.ability:write']);
+    Route::post('/space/github/deploy', [SpaceGithubController::class, 'deploy'])->middleware(['api.ability:write', 'space.spend-cap']);
     Route::get('/space/github/repositories/{owner}/{repo}', [SpaceGithubController::class, 'repository'])->middleware(['api.ability:read']);
+    Route::get('/space/github/repositories/{owner}/{repo}/pulls', [SpaceGithubController::class, 'pulls'])->middleware(['api.ability:read']);
     Route::get('/admin/overview', [SpaceController::class, 'adminOverview'])->middleware(['api.ability:read']);
     Route::patch('/admin/users/{id}', [SpaceController::class, 'adminUpdateUser'])->middleware(['api.ability:write']);
     Route::get('/audit-events', [AuditEventsController::class, 'index'])->middleware(['api.ability:read']);
@@ -98,6 +123,12 @@ Route::group([
     Route::get('/team', [TeamController::class, 'current_team'])->middleware(['api.ability:read']);
     Route::patch('/team', [TeamController::class, 'update_current_team'])->middleware(['api.ability:write']);
     Route::get('/team/members', [TeamController::class, 'current_team_members'])->middleware(['api.ability:read']);
+    Route::post('/team/members', [TeamController::class, 'addMember'])->middleware(['api.ability:write']);
+    Route::patch('/team/members/{userId}', [TeamController::class, 'updateMember'])->whereNumber('userId')->middleware(['api.ability:write']);
+    Route::delete('/team/members/{userId}', [TeamController::class, 'removeMember'])->whereNumber('userId')->middleware(['api.ability:delete']);
+    Route::get('/team/invitations', [TeamController::class, 'invitations'])->middleware(['api.ability:read']);
+    Route::post('/team/invitations', [TeamController::class, 'invite'])->middleware(['api.ability:write']);
+    Route::delete('/team/invitations/{uuid}', [TeamController::class, 'revokeInvitation'])->middleware(['api.ability:delete']);
     // Deprecated aliases — same handlers as /team and /team/members (remove in a later release)
     Route::get('/teams/current', [TeamController::class, 'current_team'])->middleware(['api.ability:read']);
     Route::get('/teams/current/members', [TeamController::class, 'current_team_members'])->middleware(['api.ability:read']);
@@ -178,7 +209,7 @@ Route::group([
     Route::post('/s3-storages/{uuid}/validate', [S3StoragesController::class, 'validateStorage'])->middleware(['api.ability:write']);
 
     Route::get('/deploy', [OtherController::class, 'post_required'])->middleware(['api.ability:deploy']);
-    Route::post('/deploy', [DeployController::class, 'deploy'])->middleware(['api.ability:deploy']);
+    Route::post('/deploy', [DeployController::class, 'deploy'])->middleware(['api.ability:deploy', 'space.spend-cap']);
     Route::get('/deployments', [DeployController::class, 'deployments'])->middleware(['api.ability:read']);
     Route::get('/deployments/{uuid}', [DeployController::class, 'deployment_by_uuid'])->middleware(['api.ability:read']);
     Route::post('/deployments/{uuid}/cancel', [DeployController::class, 'cancel_deployment'])->middleware(['api.ability:deploy']);
@@ -188,6 +219,7 @@ Route::group([
     Route::get('/servers/{uuid}', [ServersController::class, 'server_by_uuid'])->middleware(['api.ability:read']);
     Route::get('/servers/{uuid}/domains', [ServersController::class, 'domains_by_server'])->middleware(['api.ability:read']);
     Route::get('/servers/{uuid}/resources', [ServersController::class, 'resources_by_server'])->middleware(['api.ability:read']);
+    Route::get('/servers/{uuid}/metrics', [MetricsController::class, 'server'])->middleware(['api.ability:read']);
     Route::get('/servers/{uuid}/envs', [SharedEnvironmentVariablesController::class, 'server_envs'])->middleware(['api.ability:read']);
     Route::post('/servers/{uuid}/envs', [SharedEnvironmentVariablesController::class, 'server_create_env'])->middleware(['api.ability:write']);
     Route::patch('/servers/{uuid}/envs/{env_id}', [SharedEnvironmentVariablesController::class, 'server_update_env'])->middleware(['api.ability:write']);
@@ -280,15 +312,16 @@ Route::group([
     Route::delete('/tags/{uuid}', [TagsController::class, 'delete'])->middleware(['api.ability:delete']);
 
     Route::get('/applications', [ApplicationsController::class, 'applications'])->middleware(['api.ability:read']);
-    Route::post('/applications/public', [ApplicationsController::class, 'create_public_application'])->middleware(['api.ability:write']);
-    Route::post('/applications/private-github-app', [ApplicationsController::class, 'create_private_gh_app_application'])->middleware(['api.ability:write']);
-    Route::post('/applications/private-gitea-app', [ApplicationsController::class, 'create_private_gitea_app_application'])->middleware(['api.ability:write']);
-    Route::post('/applications/private-deploy-key', [ApplicationsController::class, 'create_private_deploy_key_application'])->middleware(['api.ability:write']);
-    Route::post('/applications/dockerfile', [ApplicationsController::class, 'create_dockerfile_application'])->middleware(['api.ability:write']);
-    Route::post('/applications/dockerimage', [ApplicationsController::class, 'create_dockerimage_application'])->middleware(['api.ability:write']);
+    Route::post('/applications/public', [ApplicationsController::class, 'create_public_application'])->middleware(['api.ability:write', 'space.spend-cap']);
+    Route::post('/applications/private-github-app', [ApplicationsController::class, 'create_private_gh_app_application'])->middleware(['api.ability:write', 'space.spend-cap']);
+    Route::post('/applications/private-gitea-app', [ApplicationsController::class, 'create_private_gitea_app_application'])->middleware(['api.ability:write', 'space.spend-cap']);
+    Route::post('/applications/private-deploy-key', [ApplicationsController::class, 'create_private_deploy_key_application'])->middleware(['api.ability:write', 'space.spend-cap']);
+    Route::post('/applications/dockerfile', [ApplicationsController::class, 'create_dockerfile_application'])->middleware(['api.ability:write', 'space.spend-cap']);
+    Route::post('/applications/dockerimage', [ApplicationsController::class, 'create_dockerimage_application'])->middleware(['api.ability:write', 'space.spend-cap']);
 
     Route::get('/applications/{uuid}', [ApplicationsController::class, 'application_by_uuid'])->middleware(['api.ability:read']);
     Route::get('/applications/{uuid}/vulnerabilities', [VulnerabilitiesController::class, 'application'])->middleware(['api.ability:read']);
+    Route::get('/applications/{uuid}/metrics', [MetricsController::class, 'application'])->middleware(['api.ability:read']);
     Route::patch('/applications/{uuid}', [ApplicationsController::class, 'update_by_uuid'])->middleware(['api.ability:write']);
     Route::delete('/applications/{uuid}', [ApplicationsController::class, 'delete_by_uuid'])->middleware(['api.ability:delete']);
 
@@ -338,7 +371,7 @@ Route::group([
     Route::post('/applications/{uuid}/migrate', [ApplicationsController::class, 'migrate_by_uuid'])->middleware(['api.ability:write']);
     Route::post('/applications/{uuid}/clone', [ApplicationsController::class, 'clone_by_uuid'])->middleware(['api.ability:write']);
     Route::get('/applications/{uuid}/rollback-images', [ApplicationsController::class, 'rollback_images'])->middleware(['api.ability:read']);
-    Route::post('/applications/{uuid}/rollback', [ApplicationsController::class, 'rollback_by_uuid'])->middleware(['api.ability:deploy']);
+    Route::post('/applications/{uuid}/rollback', [ApplicationsController::class, 'rollback_by_uuid'])->middleware(['api.ability:deploy', 'space.spend-cap']);
     Route::get('/applications/{uuid}/destinations', [ApplicationsController::class, 'destinations'])->middleware(['api.ability:read']);
     Route::post('/applications/{uuid}/destinations', [ApplicationsController::class, 'add_destination'])->middleware(['api.ability:write']);
     Route::delete('/applications/{uuid}/destinations/{destination_uuid}', [ApplicationsController::class, 'remove_destination'])->middleware(['api.ability:delete']);
@@ -350,7 +383,7 @@ Route::group([
     Route::post('/applications/{uuid}/stop', [ApplicationsController::class, 'action_stop'])->middleware(['api.ability:deploy']);
 
     Route::get('/applications/{uuid}/previews', [ApplicationPreviewsController::class, 'index'])->middleware(['api.ability:read']);
-    Route::post('/applications/{uuid}/previews', [ApplicationPreviewsController::class, 'store'])->middleware(['api.ability:deploy']);
+    Route::post('/applications/{uuid}/previews', [ApplicationPreviewsController::class, 'store'])->middleware(['api.ability:deploy', 'space.spend-cap']);
     Route::get('/applications/{uuid}/previews/{pull_request_id}', [ApplicationPreviewsController::class, 'show'])->middleware(['api.ability:read']);
     Route::patch('/applications/{uuid}/previews/{pull_request_id}', [ApplicationsController::class, 'update_preview_by_pull_request_id'])->middleware(['api.ability:write']);
     Route::delete('/applications/{uuid}/previews/{pull_request_id}', [ApplicationsController::class, 'delete_preview_by_pull_request_id'])->middleware(['api.ability:delete']);
@@ -387,6 +420,7 @@ Route::group([
     Route::get('/databases/{uuid}/imports/{activity_id}', [DatabasesController::class, 'show_import'])->middleware(['api.ability:read'])->whereNumber('activity_id')->name('api.databases.imports.show');
     Route::get('/databases/{uuid}/backups', [DatabasesController::class, 'database_backup_details_uuid'])->middleware(['api.ability:read']);
     Route::get('/databases/{uuid}/backups/{scheduled_backup_uuid}/executions', [DatabasesController::class, 'list_backup_executions'])->middleware(['api.ability:read']);
+    Route::post('/databases/{uuid}/backups/{scheduled_backup_uuid}/run', [DatabasesController::class, 'run_backup'])->middleware(['api.ability:write', 'api.ability:deploy']);
     Route::patch('/databases/{uuid}', [DatabasesController::class, 'update_by_uuid'])->middleware(['api.ability:write']);
     Route::post('/databases/{uuid}/backups', [DatabasesController::class, 'create_backup'])->middleware(['api.ability:write']);
     Route::patch('/databases/{uuid}/backups/{scheduled_backup_uuid}', [DatabasesController::class, 'update_backup'])->middleware(['api.ability:write']);
@@ -435,6 +469,8 @@ Route::group([
     Route::get('/services', [ServicesController::class, 'services'])->middleware(['api.ability:read']);
     Route::post('/services', [ServicesController::class, 'create_service'])->middleware(['api.ability:write']);
 
+    Route::get('/services/templates', [ServiceTemplatesController::class, 'index'])->middleware(['api.ability:read']);
+    Route::get('/services/templates/{id}', [ServiceTemplatesController::class, 'show'])->middleware(['api.ability:read']);
     Route::get('/services/{uuid}', [ServicesController::class, 'service_by_uuid'])->middleware(['api.ability:read']);
     Route::get('/services/{uuid}/vulnerabilities', [VulnerabilitiesController::class, 'service'])->middleware(['api.ability:read']);
     Route::patch('/services/{uuid}', [ServicesController::class, 'update_by_uuid'])->middleware(['api.ability:write']);

@@ -140,6 +140,8 @@ class SpaceGithubController extends Controller
             $branches = collect([$defaultBranch]);
         }
 
+        $detection = SpaceGithub::detectBuildSettings($user->space_github_token, $fullName, $defaultBranch);
+
         return response()->json([
             'full_name' => $repoResponse->json('full_name') ?? $fullName,
             'name' => $repoResponse->json('name') ?? $repo,
@@ -147,8 +149,53 @@ class SpaceGithubController extends Controller
             'deployable' => true,
             'default_branch' => $defaultBranch,
             'branches' => $branches,
-            'build_pack' => SpaceGithub::detectBuildPack($user->space_github_token, $fullName, $defaultBranch),
+            'build_pack' => $detection['suggested_build_pack'] ?? 'railpack',
             'git_repository' => 'https://github.com/'.$fullName,
+            'detection' => $detection,
+        ]);
+    }
+
+    public function pulls(Request $request, string $owner, string $repo): JsonResponse
+    {
+        $user = $request->user();
+        if (blank($user->space_github_token)) {
+            return $this->notConnected();
+        }
+
+        $fullName = $owner.'/'.$repo;
+        $response = $this->github($user->space_github_token)->get(SpaceGithub::API.'/repos/'.$fullName.'/pulls', [
+            'state' => 'open',
+            'per_page' => 50,
+            'sort' => 'updated',
+            'direction' => 'desc',
+        ]);
+
+        if ($response->failed()) {
+            return response()->json(['message' => 'GitHub could not list pull requests for this repository.'], 502);
+        }
+
+        $pulls = collect($response->json() ?? [])
+            ->filter(fn ($pull) => is_array($pull) && isset($pull['number']))
+            ->map(fn (array $pull) => [
+                'number' => (int) $pull['number'],
+                'title' => $pull['title'] ?? null,
+                'state' => $pull['state'] ?? 'open',
+                'draft' => (bool) ($pull['draft'] ?? false),
+                'html_url' => $pull['html_url'] ?? null,
+                'author' => data_get($pull, 'user.login'),
+                'author_avatar' => data_get($pull, 'user.avatar_url'),
+                'head_ref' => data_get($pull, 'head.ref'),
+                'head_sha' => data_get($pull, 'head.sha'),
+                'base_ref' => data_get($pull, 'base.ref'),
+                'labels' => collect($pull['labels'] ?? [])->map(fn ($label) => is_array($label) ? ($label['name'] ?? null) : null)->filter()->values(),
+                'created_at' => $pull['created_at'] ?? null,
+                'updated_at' => $pull['updated_at'] ?? null,
+            ])
+            ->values();
+
+        return response()->json([
+            'repository' => $fullName,
+            'pulls' => $pulls,
         ]);
     }
 
@@ -162,6 +209,18 @@ class SpaceGithubController extends Controller
             'project_uuid' => ['required', 'string'],
             'environment_name' => ['nullable', 'string', 'max:255'],
             'server_uuid' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'base_directory' => ['nullable', 'string', 'max:255'],
+            'ports_exposes' => ['nullable', 'string', 'max:255'],
+            'install_command' => ['nullable', 'string', 'max:1000'],
+            'build_command' => ['nullable', 'string', 'max:1000'],
+            'start_command' => ['nullable', 'string', 'max:1000'],
+            'publish_directory' => ['nullable', 'string', 'max:255'],
+            'dockerfile_location' => ['nullable', 'string', 'max:255'],
+            'docker_compose_location' => ['nullable', 'string', 'max:255'],
+            'health_check_path' => ['nullable', 'string', 'max:255'],
+            'watch_paths' => ['nullable', 'string', 'max:1000'],
+            'is_static' => ['nullable', 'boolean'],
         ]);
 
         $user = $request->user();
@@ -196,6 +255,20 @@ class SpaceGithubController extends Controller
                 name: $name,
                 token: $user->space_github_token,
                 private: (bool) ($info['private'] ?? false),
+                settings: collect($data)->only([
+                    'description',
+                    'base_directory',
+                    'ports_exposes',
+                    'install_command',
+                    'build_command',
+                    'start_command',
+                    'publish_directory',
+                    'dockerfile_location',
+                    'docker_compose_location',
+                    'health_check_path',
+                    'watch_paths',
+                    'is_static',
+                ])->filter(fn ($value) => $value !== null && $value !== '')->all(),
             );
         } catch (\Throwable $e) {
             return response()->json(['message' => $e->getMessage()], 422);

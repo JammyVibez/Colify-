@@ -1,0 +1,947 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Actions\Application\GetRollbackImages;
+use App\Http\Controllers\Controller;
+use App\Models\Application;
+use App\Models\ApplicationDeploymentQueue;
+use App\Models\ApplicationPreview;
+use App\Models\EnvironmentVariable;
+use App\Models\Project;
+use App\Models\Service;
+use App\Models\SpaceAlertEvent;
+use App\Models\SpaceAlertRule;
+use App\Models\SpaceBudget;
+use App\Models\SpaceMigrationRun;
+use App\Support\SpaceCosts;
+use App\Support\SpaceDeployer;
+use App\Support\SpaceGithub;
+use App\Support\SpacePlans;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class SpaceOpsController extends Controller
+{
+    public function cost(Request $request): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        return response()->json(SpaceCosts::estimate($request->user(), $teamId));
+    }
+
+    public function updateBudget(Request $request): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+        if (! $request->user()->isAdminOfTeam($teamId)) {
+            return response()->json(['message' => 'Only a team admin can change the budget.'], 403);
+        }
+
+        $data = $request->validate([
+            'monthly_budget_cents' => ['required', 'integer', 'min:0', 'max:100000000'],
+            'spend_cap_cents' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'alert_percent' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        SpaceBudget::query()->updateOrCreate(
+            ['team_id' => $teamId],
+            [
+                'monthly_budget_cents' => $data['monthly_budget_cents'],
+                'spend_cap_cents' => $data['spend_cap_cents'] ?? null,
+                'alert_percent' => $data['alert_percent'] ?? 80,
+            ],
+        );
+
+        return response()->json(SpaceCosts::estimate($request->user(), $teamId));
+    }
+
+    public function alerts(Request $request): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        return response()->json([
+            'rules' => SpaceAlertRule::query()->where('team_id', $teamId)->latest()->get(),
+            'events' => SpaceAlertEvent::query()->where('team_id', $teamId)->latest()->limit(30)->get(),
+            'channels' => ['email', 'webhook'],
+        ]);
+    }
+
+    public function storeAlert(Request $request): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+        if (! $request->user()->isAdminOfTeam($teamId)) {
+            return response()->json(['message' => 'Only a team admin can create alert rules.'], 403);
+        }
+
+        $validator = Validator::make($request->all(), $this->alertRules());
+        if ($validator->fails()) {
+            return response()->json(['message' => 'Validation failed.', 'errors' => $validator->errors()], 422);
+        }
+
+        $rule = SpaceAlertRule::query()->create([
+            'team_id' => $teamId,
+            ...$this->alertPayload($request),
+        ]);
+
+        return response()->json($rule, 201);
+    }
+
+    public function updateAlert(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+        if (! $request->user()->isAdminOfTeam($teamId)) {
+            return response()->json(['message' => 'Only a team admin can change alert rules.'], 403);
+        }
+
+        $rule = SpaceAlertRule::query()->where('team_id', $teamId)->where('uuid', $uuid)->first();
+        if (! $rule) {
+            return response()->json(['message' => 'Alert rule not found.'], 404);
+        }
+
+        $validator = Validator::make($request->all(), $this->alertRules(partial: true));
+        if ($validator->fails()) {
+            return response()->json(['message' => 'Validation failed.', 'errors' => $validator->errors()], 422);
+        }
+
+        $rule->update($this->alertPayload($request, $rule));
+
+        return response()->json($rule->fresh());
+    }
+
+    public function destroyAlert(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+        if (! $request->user()->isAdminOfTeam($teamId)) {
+            return response()->json(['message' => 'Only a team admin can delete alert rules.'], 403);
+        }
+
+        $rule = SpaceAlertRule::query()->where('team_id', $teamId)->where('uuid', $uuid)->first();
+        if (! $rule) {
+            return response()->json(['message' => 'Alert rule not found.'], 404);
+        }
+        $rule->delete();
+
+        return response()->json(['message' => 'Alert rule deleted.']);
+    }
+
+    public function testAlert(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+        if (! $request->user()->isAdminOfTeam($teamId)) {
+            return response()->json(['message' => 'Only a team admin can test alert rules.'], 403);
+        }
+
+        $rule = SpaceAlertRule::query()->where('team_id', $teamId)->where('uuid', $uuid)->first();
+        if (! $rule) {
+            return response()->json(['message' => 'Alert rule not found.'], 404);
+        }
+
+        $event = $this->recordEvent($rule, 'Test alert for '.$rule->name, 'This is a test notification from Space.', ['test' => true]);
+        $this->deliver($rule, $event);
+
+        return response()->json(['message' => 'Test alert recorded.', 'event' => $event]);
+    }
+
+    public function acknowledgeEvent(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $event = SpaceAlertEvent::query()->where('team_id', $teamId)->where('uuid', $uuid)->first();
+        if (! $event) {
+            return response()->json(['message' => 'Alert event not found.'], 404);
+        }
+        $event->update(['acknowledged_at' => now()]);
+
+        return response()->json($event->fresh());
+    }
+
+    public function scaleApplication(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $application = Application::ownedByCurrentTeamAPI($teamId)->where('uuid', $uuid)->first();
+        if (! $application) {
+            return response()->json(['message' => 'Application not found.'], 404);
+        }
+        $this->authorize('update', $application);
+
+        $data = $request->validate([
+            'replicas' => ['required', 'integer', 'min:1', 'max:20'],
+        ]);
+        $application->update(['swarm_replicas' => $data['replicas']]);
+
+        return response()->json([
+            'message' => 'Replica count saved. The next deploy applies it.',
+            'application' => ['uuid' => $application->uuid, 'replicas' => $application->swarm_replicas],
+        ]);
+    }
+
+    public function recoverApplication(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $application = Application::ownedByCurrentTeamAPI($teamId)->where('uuid', $uuid)->first();
+        if (! $application) {
+            return response()->json(['message' => 'Application not found.'], 404);
+        }
+        $this->authorize('deploy', $application);
+
+        try {
+            $tag = collect(GetRollbackImages::run($application)['images'] ?? [])
+                ->reject(fn (array $image): bool => (bool) ($image['is_current'] ?? false))
+                ->first()['tag'] ?? null;
+        } catch (\Throwable) {
+            $tag = null;
+        }
+
+        if (! $tag) {
+            $tag = $application->deployment_queue()
+                ->where('status', 'finished')
+                ->where('pull_request_id', 0)
+                ->where('rollback', false)
+                ->whereNotNull('commit')
+                ->latest('id')
+                ->value('commit');
+        }
+
+        if (! $tag) {
+            return response()->json([
+                'message' => 'There is no earlier release to recover yet. Deploy a newer version first.',
+            ], 422);
+        }
+
+        $deploymentUuid = new_public_id();
+        $result = queue_application_deployment(
+            application: $application,
+            deployment_uuid: $deploymentUuid,
+            commit: $tag,
+            rollback: true,
+            is_api: true,
+        );
+        if (($result['status'] ?? null) === 'queue_full') {
+            return response()->json(['message' => $result['message'] ?? 'The deployment queue is full.'], 409);
+        }
+
+        return response()->json([
+            'message' => 'Recovery queued.',
+            'application_uuid' => $application->uuid,
+            'deployment_uuid' => $deploymentUuid,
+            'commit' => $tag,
+        ], 201);
+    }
+
+    public function importEnvironment(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $application = Application::ownedByCurrentTeamAPI($teamId)->where('uuid', $uuid)->first();
+        if (! $application) {
+            return response()->json(['message' => 'Application not found.'], 404);
+        }
+        $this->authorize('update', $application);
+
+        $data = $request->validate([
+            'env' => ['required', 'string', 'max:100000'],
+        ]);
+
+        $imported = $this->importEnvironmentVariables($application, $data['env']);
+
+        return response()->json([
+            'message' => "Imported {$imported} environment variable(s).",
+            'imported' => $imported,
+        ]);
+    }
+
+    public function previewData(Request $request, string $uuid, int $pullRequestId): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $application = Application::ownedByCurrentTeamAPI($teamId)->where('uuid', $uuid)->first();
+        if (! $application) {
+            return response()->json(['message' => 'Application not found.'], 404);
+        }
+        $this->authorize('update', $application);
+        $this->authorize('deploy', $application);
+
+        $preview = $application->previews()->where('pull_request_id', $pullRequestId)->first();
+        if (! $preview) {
+            return response()->json(['message' => 'Preview not found.'], 404);
+        }
+
+        $data = $request->validate([
+            'database_uuid' => ['required', 'string', 'max:255'],
+            'env_key' => ['nullable', 'string', 'regex:/^[A-Za-z_][A-Za-z0-9_]*$/'],
+            'clone_data' => ['nullable', 'boolean'],
+            'redeploy' => ['nullable', 'boolean'],
+        ]);
+
+        $database = queryDatabaseByUuidWithinTeam($data['database_uuid'], $teamId);
+        if (! $database) {
+            return response()->json(['message' => 'Database not found.'], 404);
+        }
+        $this->authorize('view', $database);
+
+        $destination = $database->destination;
+        if (! $destination) {
+            return response()->json(['message' => 'This database has no destination to clone to.'], 422);
+        }
+
+        $request->route()->setParameter('uuid', $database->uuid);
+        $request->replace([
+            'destination_uuid' => $destination->uuid,
+            'name' => $database->name.'-pr-'.$pullRequestId.'-'.strtolower((string) str()->random(4)),
+            'clone_volumes' => (bool) ($data['clone_data'] ?? true),
+        ]);
+
+        $response = app(DatabasesController::class)->clone_by_uuid($request);
+        if ($response->getStatusCode() >= 300) {
+            return $response;
+        }
+
+        $cloneUuid = $response->getData(true)['uuid'] ?? null;
+        $clone = $cloneUuid ? queryDatabaseByUuidWithinTeam((string) $cloneUuid, $teamId) : null;
+        $url = $clone?->internal_db_url;
+        if (blank($url)) {
+            return response()->json(['message' => 'The cloned database has no internal connection URL.'], 422);
+        }
+
+        $envKey = $data['env_key'] ?? 'DATABASE_URL';
+        $application->environment_variables_preview()->updateOrCreate(
+            ['key' => $envKey],
+            [
+                'value' => $url,
+                'is_preview' => true,
+                'is_literal' => true,
+                'is_runtime' => true,
+                'is_buildtime' => true,
+            ],
+        );
+
+        $deploymentUuid = null;
+        if ($data['redeploy'] ?? true) {
+            $deploymentUuid = new_public_id();
+            queue_application_deployment(
+                application: $application,
+                deployment_uuid: $deploymentUuid,
+                pull_request_id: $pullRequestId,
+                no_questions_asked: true,
+                is_api: true,
+                git_type: $preview->git_type,
+            );
+        }
+
+        return response()->json([
+            'message' => 'Preview database cloned and the preview redeploy is queued.',
+            'preview' => ['pull_request_id' => $pullRequestId],
+            'database_uuid' => $cloneUuid,
+            'env_key' => $envKey,
+            'deployment_uuid' => $deploymentUuid,
+        ], 201);
+    }
+
+    public function logsStream(Request $request, string $uuid): StreamedResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            abort(401);
+        }
+
+        $application = Application::ownedByCurrentTeamAPI($teamId)->where('uuid', $uuid)->first();
+        if (! $application) {
+            abort(404);
+        }
+        $this->authorize('view', $application);
+
+        $pullRequestId = null;
+        if ($request->filled('pull_request_id')) {
+            $pullRequestId = (int) $request->query('pull_request_id');
+            $exists = ApplicationPreview::query()
+                ->where('application_id', $application->id)
+                ->where('pull_request_id', $pullRequestId)
+                ->exists();
+            if (! $exists) {
+                abort(404);
+            }
+        }
+
+        return response()->stream(function () use ($application, $pullRequestId): void {
+            @set_time_limit(0);
+            $last = null;
+            for ($tick = 0; $tick < 120; $tick++) {
+                if (connection_aborted()) {
+                    break;
+                }
+
+                try {
+                    $containers = getCurrentApplicationContainerStatus(
+                        $application->destination->server,
+                        $application,
+                        $pullRequestId,
+                    );
+                    $container = $containers->firstWhere('State', 'running') ?? $containers->first();
+                    if (! $container) {
+                        $payload = json_encode(['error' => 'Application is not running.']);
+                        echo "event: error\ndata: {$payload}\n\n";
+                        @ob_flush();
+                        flush();
+                        break;
+                    }
+
+                    $logs = sanitizeLogsForExport(
+                        getContainerLogs($application->destination->server, $container['ID'], 200, false),
+                        EnvironmentVariable::logRedactionSecretsFor($application, includePreview: $pullRequestId !== null),
+                    );
+                } catch (\Throwable $e) {
+                    $payload = json_encode(['error' => 'Could not read logs: '.$e->getMessage()]);
+                    echo "event: error\ndata: {$payload}\n\n";
+                    @ob_flush();
+                    flush();
+                    break;
+                }
+
+                if ($logs !== $last) {
+                    $last = $logs;
+                    $payload = json_encode(['logs' => $logs]);
+                    echo "event: logs\ndata: {$payload}\n\n";
+                } else {
+                    echo "event: ping\ndata: {}\n\n";
+                }
+
+                @ob_flush();
+                flush();
+                sleep(2);
+            }
+        }, 200, [
+            'Content-Type' => 'text/event-stream',
+            'Cache-Control' => 'no-cache, no-transform',
+            'Connection' => 'keep-alive',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    public function branchDatabase(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $database = queryDatabaseByUuidWithinTeam($uuid, $teamId);
+        if (! $database) {
+            return response()->json(['message' => 'Database not found.'], 404);
+        }
+        $this->authorize('view', $database);
+
+        $destination = $database->destination;
+        if (! $destination) {
+            return response()->json(['message' => 'This database has no destination to clone to.'], 422);
+        }
+
+        $request->merge([
+            'destination_uuid' => $destination->uuid,
+            'name' => $request->input('name') ?: $database->name.'-branch-'.strtolower((string) str()->random(4)),
+            'clone_volumes' => true,
+        ]);
+
+        return app(DatabasesController::class)->clone_by_uuid($request);
+    }
+
+    public function migrationPlan(Request $request): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $data = $request->validate([
+            'provider' => ['required', 'string', 'in:vercel,render,railway,heroku,github'],
+            'repo' => ['required', 'string', 'max:2048'],
+            'branch' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $repo = $this->normalizeRepo($data['repo']);
+        if ($repo === null) {
+            return response()->json(['message' => 'Enter a repository as owner/repo or a GitHub URL.'], 422);
+        }
+
+        [$owner, $name] = explode('/', $repo, 2);
+        $branch = $data['branch'] ?? 'main';
+        $detected = null;
+        $warnings = [];
+
+        if (filled($request->user()->space_github_token)) {
+            try {
+                $detected = SpaceGithub::detectBuildSettings($request->user()->space_github_token, $repo, $branch);
+            } catch (\Throwable $e) {
+                $warnings[] = 'Could not inspect the repository: '.$e->getMessage();
+            }
+        } else {
+            $warnings[] = 'Connect GitHub to detect the framework and build settings automatically.';
+        }
+
+        $detected ??= [
+            'framework' => 'unknown',
+            'framework_label' => 'Auto detect',
+            'suggested_build_pack' => 'railpack',
+            'suggested_port' => 3000,
+            'suggested_install_command' => null,
+            'suggested_build_command' => null,
+            'suggested_start_command' => null,
+            'suggested_root_directory' => null,
+            'monorepo' => false,
+        ];
+
+        $provider = $data['provider'];
+        $steps = match ($provider) {
+            'vercel' => [
+                'Copy the project environment variables from Vercel.',
+                'Move custom domains after the first successful deploy.',
+                'Delete the Vercel project once DNS points at Space.',
+            ],
+            'render' => [
+                'Recreate background workers and cron jobs as Space services.',
+                'Move environment variables and secret files.',
+                'Point the custom domain at Space after the health check passes.',
+            ],
+            'railway' => [
+                'Import the Compose file or choose the detected build pack.',
+                'Recreate volumes and private networking.',
+                'Copy variables, then cut over the domain.',
+            ],
+            'heroku' => [
+                'Copy config vars and the Procfile start command.',
+                'Move add-ons to managed databases and services.',
+                'Update the DNS target after the first deploy.',
+            ],
+            default => [
+                'Confirm the build settings and start command.',
+                'Add environment variables and domains.',
+                'Deploy and verify the health check.',
+            ],
+        };
+
+        $plan = [
+            'provider' => $provider,
+            'repo' => $repo,
+            'branch' => $branch,
+            'detected' => $detected,
+            'steps' => $steps,
+            'warnings' => $warnings,
+            'suggested' => [
+                'name' => strtolower(preg_replace('/[^A-Za-z0-9-]+/', '-', $name)) ?: 'app',
+                'build_pack' => $detected['suggested_build_pack'] ?? 'railpack',
+                'port' => $detected['suggested_port'] ?? 3000,
+                'install_command' => $detected['suggested_install_command'] ?? null,
+                'build_command' => $detected['suggested_build_command'] ?? null,
+                'start_command' => $detected['suggested_start_command'] ?? null,
+                'base_directory' => $detected['suggested_root_directory'] ?? null,
+            ],
+        ];
+
+        $run = SpaceMigrationRun::query()->create([
+            'team_id' => $teamId,
+            'provider' => $provider,
+            'source_url' => $repo,
+            'status' => 'planned',
+            'plan' => $plan,
+        ]);
+
+        return response()->json(['uuid' => $run->uuid, 'plan' => $plan], 201);
+    }
+
+    public function runMigration(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $run = SpaceMigrationRun::query()->where('team_id', $teamId)->where('uuid', $uuid)->first();
+        if (! $run) {
+            return response()->json(['message' => 'Migration plan not found.'], 404);
+        }
+        if ($run->status === 'deployed') {
+            return response()->json(['message' => 'This migration was already deployed.'], 409);
+        }
+
+        $data = $request->validate([
+            'env' => ['nullable', 'string', 'max:100000'],
+        ]);
+
+        $user = $request->user();
+        if ($limit = SpacePlans::enforce($user, 'applications')) {
+            return $limit;
+        }
+
+        $plan = $run->plan ?? [];
+        $repo = (string) ($plan['repo'] ?? '');
+        if (! str_contains($repo, '/')) {
+            return response()->json(['message' => 'The migration plan has no repository.'], 422);
+        }
+        [$owner, $name] = explode('/', $repo, 2);
+        $suggested = $plan['suggested'] ?? [];
+
+        $project = Project::query()
+            ->where('team_id', $teamId)
+            ->where('space_owner_id', $user->id)
+            ->whereRaw('LOWER(name) = ?', [strtolower($name)])
+            ->first();
+        if (! $project) {
+            $existing = Project::query()->where('team_id', $teamId)->where('space_owner_id', $user->id)->orderBy('id')->first();
+            if ($existing && SpacePlans::enforce($user, 'projects')) {
+                $project = $existing;
+            } elseif (! $existing && ($limit = SpacePlans::enforce($user, 'projects'))) {
+                return $limit;
+            } else {
+                $project = Project::query()->create([
+                    'name' => $name,
+                    'description' => 'Migrated from '.$run->provider,
+                    'team_id' => $teamId,
+                ]);
+            }
+        }
+
+        try {
+            $result = SpaceDeployer::createApplication(
+                user: $user,
+                project: $project,
+                owner: $owner,
+                repo: $name,
+                branch: (string) ($plan['branch'] ?? 'main'),
+                buildPack: (string) ($suggested['build_pack'] ?? 'railpack'),
+                name: (string) ($suggested['name'] ?? $name),
+                token: $user->space_github_token,
+                settings: [
+                    'ports_exposes' => (string) ($suggested['port'] ?? 3000),
+                    'install_command' => $suggested['install_command'] ?? null,
+                    'build_command' => $suggested['build_command'] ?? null,
+                    'start_command' => $suggested['start_command'] ?? null,
+                    'base_directory' => $suggested['base_directory'] ?? null,
+                    'description' => 'Migrated from '.$run->provider,
+                ],
+            );
+        } catch (\Throwable $e) {
+            $run->update(['status' => 'failed', 'error' => $e->getMessage()]);
+
+            return response()->json(['message' => 'Could not create the application: '.$e->getMessage()], 422);
+        }
+
+        $envImported = $this->importEnvironmentVariables($result['application'], (string) ($data['env'] ?? ''));
+
+        $deploymentUuid = new_public_id();
+        queue_application_deployment(
+            application: $result['application'],
+            deployment_uuid: $deploymentUuid,
+            no_questions_asked: true,
+            is_api: true,
+        );
+
+        $run->update([
+            'status' => 'deployed',
+            'application_uuid' => $result['application']->uuid,
+        ]);
+
+        return response()->json([
+            'message' => 'Migration app created and the first deploy is queued.',
+            'application_uuid' => $result['application']->uuid,
+            'deployment_uuid' => $deploymentUuid,
+            'env_imported' => $envImported,
+            'run' => $run->fresh(),
+        ], 201);
+    }
+
+    public function live(Request $request): StreamedResponse
+    {
+        $teamId = $this->teamId();
+        $user = $request->user();
+        if ($teamId === null || ! $user) {
+            abort(401);
+        }
+
+        return response()->stream(function () use ($teamId, $user): void {
+            @set_time_limit(0);
+            $last = null;
+            for ($i = 0; $i < 30; $i++) {
+                $payload = $this->livePayload($teamId, $user);
+                $encoded = json_encode($payload, JSON_UNESCAPED_SLASHES);
+                if ($encoded !== false && $encoded !== $last) {
+                    echo "event: snapshot\n";
+                    echo 'data: '.$encoded."\n\n";
+                    $last = $encoded;
+                } else {
+                    echo "event: heartbeat\n";
+                    echo 'data: '.json_encode(['at' => now()->toIso8601String()])."\n\n";
+                }
+                if (ob_get_level() > 0) {
+                    @ob_flush();
+                }
+                @flush();
+                if ($i < 29) {
+                    sleep(2);
+                }
+            }
+        }, 200, [
+            'Content-Type' => 'text/event-stream',
+            'Cache-Control' => 'no-cache, no-transform',
+            'Connection' => 'keep-alive',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function livePayload(int $teamId, $user): array
+    {
+        $deployments = ApplicationDeploymentQueue::ownedByTeam($teamId)
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->map(fn (ApplicationDeploymentQueue $deployment): array => [
+                'uuid' => $deployment->deployment_uuid,
+                'application_uuid' => $deployment->application?->uuid,
+                'application_name' => $deployment->application_name,
+                'status' => $deployment->status,
+                'commit' => $deployment->commit,
+                'commit_message' => $deployment->commit_message,
+                'created_at' => optional($deployment->created_at)?->toIso8601String(),
+                'finished_at' => optional($deployment->finished_at)?->toIso8601String(),
+            ]);
+
+        $events = SpaceAlertEvent::query()
+            ->where('team_id', $teamId)
+            ->whereNull('acknowledged_at')
+            ->latest()
+            ->limit(5)
+            ->get()
+            ->map(fn (SpaceAlertEvent $event): array => [
+                'uuid' => $event->uuid,
+                'severity' => $event->severity,
+                'title' => $event->title,
+                'created_at' => optional($event->created_at)?->toIso8601String(),
+            ]);
+
+        $applications = Application::ownedByCurrentTeamAPI($teamId)
+            ->get(['uuid', 'name', 'status', 'fqdn'])
+            ->map(fn (Application $application): array => [
+                'uuid' => $application->uuid,
+                'name' => $application->name,
+                'status' => $application->status,
+                'fqdn' => $application->fqdn,
+            ]);
+
+        $services = Service::query()
+            ->whereHas('environment.project', fn ($query) => $query->where('team_id', $teamId))
+            ->get(['uuid', 'name', 'status'])
+            ->map(fn (Service $service): array => [
+                'uuid' => $service->uuid,
+                'name' => $service->name,
+                'status' => $service->status,
+            ]);
+
+        $previews = ApplicationPreview::query()
+            ->whereHas('application.environment.project', fn ($query) => $query->where('team_id', $teamId))
+            ->latest('id')
+            ->limit(20)
+            ->get(['uuid', 'application_id', 'pull_request_id', 'status', 'fqdn'])
+            ->map(fn (ApplicationPreview $preview): array => [
+                'uuid' => $preview->uuid,
+                'application_uuid' => $preview->application?->uuid,
+                'pull_request_id' => $preview->pull_request_id,
+                'status' => $preview->status,
+                'fqdn' => $preview->fqdn,
+            ]);
+
+        return [
+            'at' => now()->toIso8601String(),
+            'deployments' => $deployments,
+            'alerts' => $events,
+            'applications' => $applications,
+            'services' => $services,
+            'previews' => $previews,
+            'cost' => SpaceCosts::estimate($user, $teamId),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function alertRules(bool $partial = false): array
+    {
+        $presence = $partial ? 'sometimes' : 'required';
+
+        return [
+            'name' => [$presence, 'string', 'max:120'],
+            'type' => [$presence, 'string', 'in:'.implode(',', SpaceAlertRule::TYPES)],
+            'target_type' => ['nullable', 'string', 'in:application,server,database,service,team'],
+            'target_uuid' => ['nullable', 'string', 'max:64'],
+            'metric' => ['nullable', 'string', 'max:64'],
+            'comparator' => ['nullable', 'string', 'in:gt,gte,lt,lte'],
+            'threshold' => ['nullable', 'numeric'],
+            'window_minutes' => ['nullable', 'integer', 'min:5', 'max:1440'],
+            'channels' => ['nullable', 'array'],
+            'channels.*' => ['string', 'in:email,webhook'],
+            'webhook_url' => ['nullable', 'url', 'max:2048'],
+            'enabled' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function alertPayload(Request $request, ?SpaceAlertRule $rule = null): array
+    {
+        return [
+            'name' => $request->input('name', $rule?->name),
+            'type' => $request->input('type', $rule?->type),
+            'target_type' => $request->input('target_type', $rule?->target_type),
+            'target_uuid' => $request->input('target_uuid', $rule?->target_uuid),
+            'metric' => $request->input('metric', $rule?->metric),
+            'comparator' => $request->input('comparator', $rule?->comparator),
+            'threshold' => $request->input('threshold', $rule?->threshold),
+            'window_minutes' => (int) $request->input('window_minutes', $rule?->window_minutes ?? 15),
+            'channels' => $request->input('channels', $rule?->channels ?? ['email']),
+            'webhook_url' => $request->input('webhook_url', $rule?->webhook_url),
+            'enabled' => (bool) $request->input('enabled', $rule?->enabled ?? true),
+        ];
+    }
+
+    private function recordEvent(SpaceAlertRule $rule, string $title, string $body, array $metadata = [], string $severity = 'warning'): SpaceAlertEvent
+    {
+        return SpaceAlertEvent::query()->create([
+            'team_id' => $rule->team_id,
+            'rule_id' => $rule->id,
+            'severity' => $severity,
+            'title' => $title,
+            'body' => $body,
+            'metadata' => $metadata,
+        ]);
+    }
+
+    private function deliver(SpaceAlertRule $rule, SpaceAlertEvent $event): void
+    {
+        $channels = $rule->channels ?? [];
+        if (in_array('webhook', $channels, true)) {
+            $url = $rule->webhook_url;
+            if (filled($url) && filter_var($url, FILTER_VALIDATE_URL)) {
+                try {
+                    Http::timeout(8)->post($url, [
+                        'event' => $event->title,
+                        'body' => $event->body,
+                        'severity' => $event->severity,
+                        'team_id' => $rule->team_id,
+                    ]);
+                } catch (\Throwable) {
+                    // A failed notification must not break the rule.
+                }
+            }
+        }
+        $rule->update(['last_triggered_at' => now()]);
+    }
+
+    /**
+     * @return array{0: string, 1: string}|null
+     */
+    private function normalizeRepo(string $value): ?array
+    {
+        $value = trim($value);
+        if (preg_match('~github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)~i', $value, $m)) {
+            return [$m[1], preg_replace('/\.git$/i', '', $m[2])];
+        }
+        if (preg_match('~^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$~', $value, $m)) {
+            return [$m[1], preg_replace('/\.git$/i', '', $m[2])];
+        }
+
+        return null;
+    }
+
+    private function teamId(): ?int
+    {
+        $teamId = getTeamIdFromToken();
+
+        return is_null($teamId) ? null : (int) $teamId;
+    }
+
+    private function importEnvironmentVariables(Application $application, string $text): int
+    {
+        $imported = 0;
+        $seen = [];
+
+        foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $line) {
+            $line = trim($line);
+            if ($line === '' || str_starts_with($line, '#')) {
+                continue;
+            }
+            if (str_starts_with($line, 'export ')) {
+                $line = trim(substr($line, 7));
+            }
+            if (! str_contains($line, '=')) {
+                continue;
+            }
+
+            [$key, $value] = explode('=', $line, 2);
+            $key = trim($key);
+            $value = trim($value);
+            if (! preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $key) || isset($seen[$key])) {
+                continue;
+            }
+            if (strlen($value) >= 2 && (($value[0] === '"' && $value[-1] === '"') || ($value[0] === "'" && $value[-1] === "'"))) {
+                $value = substr($value, 1, -1);
+            }
+
+            $seen[$key] = true;
+            $application->environment_variables()->updateOrCreate(
+                ['key' => $key],
+                [
+                    'value' => $value,
+                    'is_preview' => false,
+                    'is_literal' => false,
+                    'is_runtime' => true,
+                    'is_buildtime' => true,
+                ],
+            );
+            $imported++;
+        }
+
+        return $imported;
+    }
+}

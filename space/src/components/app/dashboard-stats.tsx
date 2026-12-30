@@ -29,6 +29,7 @@ export function DashboardStats({
         icon={Boxes}
         accent="violet"
         delay={0}
+        meter={apps > 0 ? appsRunning / apps : 0}
         hint={
           <span className="inline-flex items-center gap-1.5">
             <StatusDot tone="success" />
@@ -42,6 +43,7 @@ export function DashboardStats({
         icon={Database}
         accent="cyan"
         delay={0.06}
+        meter={databases > 0 ? databasesRunning / databases : 0}
         hint={
           <span className="inline-flex items-center gap-1.5">
             <StatusDot tone="success" />
@@ -55,6 +57,7 @@ export function DashboardStats({
         icon={Server}
         accent="emerald"
         delay={0.12}
+        meter={servers > 0 ? serversOnline / servers : 0}
         hint={
           <span className="inline-flex items-center gap-1.5">
             <StatusDot tone={serversOnline === servers ? "success" : "warning"} />

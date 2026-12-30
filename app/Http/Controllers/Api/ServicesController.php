@@ -20,6 +20,8 @@ use App\Models\StandaloneDocker;
 use App\Models\SwarmDocker;
 use App\Services\Dns\ManagedDnsRecordCleanup;
 use App\Services\Dns\ResourceDnsRecords;
+use App\Support\SpaceDeployer;
+use App\Support\SpacePlans;
 use App\Support\ValidationPatterns;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -479,7 +481,7 @@ class ServicesController extends Controller
             'project_uuid' => 'string|required',
             'environment_name' => 'string|nullable',
             'environment_uuid' => 'string|nullable',
-            'server_uuid' => 'string|required',
+            'server_uuid' => 'string|nullable',
             'destination_uuid' => 'string|nullable',
             'name' => ValidationPatterns::nameRules(required: false, nullable: false),
             'description' => ValidationPatterns::descriptionRules(),
@@ -549,7 +551,18 @@ class ServicesController extends Controller
             return response()->json(['message' => 'Environment not found.'], 404);
         }
         $this->authorize('create', [Service::class, $environment]);
+        if (blank($serverUuid) && SpacePlans::isSpaceAccount($request->user())) {
+            try {
+                $serverUuid = SpaceDeployer::platformServer($project)->uuid;
+                $request->offsetSet('server_uuid', $serverUuid);
+            } catch (\Throwable) {
+                // The 404 below explains that no server is available.
+            }
+        }
         $server = Server::whereTeamId($teamId)->whereUuid($serverUuid)->first();
+        if (! $server && SpacePlans::isSpaceAccount($request->user())) {
+            $server = Server::whereUuid($serverUuid)->where('team_id', 0)->first();
+        }
         if (! $server) {
             return response()->json(['message' => 'Server not found.'], 404);
         }

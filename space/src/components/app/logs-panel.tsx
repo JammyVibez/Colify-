@@ -5,7 +5,7 @@ import { Loader2, RefreshCw, Terminal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-const POLL_MS = 4000;
+const POLL_MS = 2000;
 
 function parseLogs(data: unknown): string {
   if (typeof data === "string") return data;
@@ -28,18 +28,19 @@ function parseLogs(data: unknown): string {
   return "";
 }
 
-export function LogsPanel({ applicationUuid }: { applicationUuid: string }) {
+export function LogsPanel({ applicationUuid, endpoint }: { applicationUuid: string; endpoint?: string }) {
   const [text, setText] = React.useState<string>("");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [loaded, setLoaded] = React.useState(false);
   const [updatedAt, setUpdatedAt] = React.useState<Date | null>(null);
+  const [live, setLive] = React.useState(false);
 
   const load = React.useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const res = await fetch(`/api/coolify/applications/${encodeURIComponent(applicationUuid)}/logs`, {
+        const res = await fetch(`/api/coolify/${endpoint ?? `applications/${encodeURIComponent(applicationUuid)}/logs`}`, {
           cache: "no-store",
         });
         if (!res.ok) {
@@ -67,19 +68,93 @@ export function LogsPanel({ applicationUuid }: { applicationUuid: string }) {
         if (!silent) setLoading(false);
       }
     },
-    [applicationUuid],
+    [applicationUuid, endpoint],
   );
 
   React.useEffect(() => {
-    void load();
-  }, [load]);
+    if (endpoint) {
+      void load();
+      return;
+    }
+
+    let cancelled = false;
+    let controller: AbortController | null = null;
+    let retry: number | null = null;
+
+    const connect = async () => {
+      controller = new AbortController();
+      try {
+        const res = await fetch(`/api/coolify/space/ops/logs/${encodeURIComponent(applicationUuid)}`, {
+          headers: { Accept: "text/event-stream" },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) throw new Error("Log stream unavailable");
+        setLive(true);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (!cancelled) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() ?? "";
+          for (const frame of frames) {
+            const event = frame
+              .split("\n")
+              .find((line) => line.startsWith("event:"))
+              ?.slice(6)
+              .trim();
+            const data = frame
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim())
+              .join("");
+            if (!data || data === "{}") continue;
+            try {
+              const parsed = JSON.parse(data) as { logs?: string; error?: string };
+              if (event === "error" || parsed.error) {
+                setError(parsed.error ?? "Could not read logs.");
+                continue;
+              }
+              if (typeof parsed.logs === "string") {
+                setText(parsed.logs);
+                setError(null);
+                setLoaded(true);
+                setUpdatedAt(new Date());
+              }
+            } catch {
+              // Ignore malformed frames; the next snapshot replaces them.
+            }
+          }
+        }
+      } catch {
+        setLive(false);
+      } finally {
+        if (!cancelled) {
+          retry = window.setTimeout(() => void connect(), 3000);
+        }
+      }
+    };
+
+    void connect();
+
+    return () => {
+      cancelled = true;
+      controller?.abort();
+      if (retry) window.clearTimeout(retry);
+    };
+  }, [applicationUuid, endpoint, load]);
 
   React.useEffect(() => {
+    if (!endpoint) return;
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") void load(true);
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, [load]);
+  }, [endpoint, load]);
 
   const lines = text ? text.split("\n") : [];
 
@@ -92,10 +167,18 @@ export function LogsPanel({ applicationUuid }: { applicationUuid: string }) {
             Runtime logs
           </h3>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            Latest output from the container behind this application. Refreshes every 4 seconds.
+            {endpoint
+              ? "Latest output from the container. Refreshes every 2 seconds."
+              : "Live output from the container, streamed over SSE."}
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {!endpoint && (
+            <Badge variant={live ? "success" : "outline"} className="gap-1.5 font-mono text-[10px]">
+              <span className={`size-1.5 rounded-full ${live ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
+              {live ? "live" : "reconnecting"}
+            </Badge>
+          )}
           {updatedAt && (
             <Badge variant="outline" className="font-mono text-[10px]">
               updated {updatedAt.toLocaleTimeString([], { hour12: false })}

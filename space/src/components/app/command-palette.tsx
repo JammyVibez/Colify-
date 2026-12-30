@@ -6,6 +6,7 @@ import { Command } from "cmdk";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useTheme } from "next-themes";
 import {
+  Activity,
   Boxes,
   Database,
   Gauge,
@@ -88,6 +89,8 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                   { icon: Database, label: "Databases", href: "/databases" },
                   { icon: Server, label: "Servers", href: "/servers" },
                   { icon: History, label: "Deployments", href: "/deployments" },
+                  { icon: Gauge, label: "Usage and cost", href: "/usage" },
+                  { icon: Activity, label: "Operations", href: "/operations" },
                   { icon: Users, label: "Team", href: "/team" },
                   { icon: Settings, label: "Settings", href: "/settings" },
                 ].map((item) => (

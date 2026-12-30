@@ -10,6 +10,8 @@ import { formatDuration } from "@/lib/utils";
 import { TimeAgo } from "./time-ago";
 import { DeployStatusBadge } from "@/components/app/status-badge";
 import { ResourceIcon } from "@/components/app/resource-icon";
+import { DeploymentRollbackButton } from "@/components/app/deployment-rollback-button";
+import { OneClickRecovery } from "@/components/app/one-click-recovery";
 import { EmptyState } from "@/components/app/empty-state";
 import { cn } from "@/lib/utils";
 
@@ -92,11 +94,12 @@ export function DeploymentsList({
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-border bg-card backdrop-blur-xl">
-        <div className="hidden grid-cols-[1.5fr_auto_auto_auto] gap-4 border-b border-border/70 px-5 py-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground lg:grid">
+        <div className="hidden grid-cols-[1.5fr_auto_auto_auto_auto] gap-4 border-b border-border/70 px-5 py-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground lg:grid">
           <span>Application</span>
           <span className="w-24">Status</span>
           <span className="w-16 text-right">Duration</span>
           <span className="w-24 text-right">When</span>
+          <span className="w-24 text-right">Action</span>
         </div>
 
         {filtered.length === 0 ? (
@@ -113,7 +116,7 @@ export function DeploymentsList({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.3, delay: Math.min(i * 0.025, 0.2) }}
-                  className="grid gap-2 px-5 py-3.5 transition-colors hover:bg-surface-1 lg:grid-cols-[1.5fr_auto_auto_auto] lg:items-center lg:gap-4"
+                  className="grid gap-2 px-5 py-3.5 transition-colors hover:bg-surface-1 lg:grid-cols-[1.5fr_auto_auto_auto_auto] lg:items-center lg:gap-4"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <ResourceIcon type="application" size="sm" />
@@ -148,6 +151,14 @@ export function DeploymentsList({
                     value={dep.created_at}
                     className="text-[11.5px] text-muted-foreground lg:w-24 lg:text-right"
                   />
+                  <div className="flex justify-end gap-1 lg:w-24">
+                    {kind === "failed" && dep.application_uuid ? (
+                      <OneClickRecovery applicationUuid={dep.application_uuid} />
+                    ) : null}
+                    {kind === "success" && dep.application_uuid ? (
+                      <DeploymentRollbackButton applicationUuid={dep.application_uuid} />
+                    ) : null}
+                  </div>
                 </motion.div>
               );
             })}

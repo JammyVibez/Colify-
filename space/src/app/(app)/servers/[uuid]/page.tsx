@@ -11,6 +11,7 @@ import { ResourceStatusBadge } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { LiveMetrics } from "@/components/app/live-metrics";
 
 export const metadata = { title: "Server" };
 
@@ -70,6 +71,12 @@ export default async function ServerDetailPage({
             </Badge>
           </>
         }
+      />
+
+      <LiveMetrics
+        endpoint={`servers/${encodeURIComponent(server.uuid)}/metrics`}
+        title="Server metrics"
+        className="mb-4"
       />
 
       <div className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr]">

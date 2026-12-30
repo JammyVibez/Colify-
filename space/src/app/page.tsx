@@ -2,6 +2,8 @@ import { Starfield } from "@/components/marketing/starfield";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { Hero } from "@/components/marketing/hero";
 import { StackMarquee } from "@/components/marketing/marquee";
+import { ProductPreview } from "@/components/marketing/product-preview";
+import { StatsBand } from "@/components/marketing/stats-band";
 import { Features } from "@/components/marketing/features";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 import { Speed } from "@/components/marketing/speed";
@@ -28,6 +30,8 @@ export default function LandingPage() {
       <main>
         <Hero />
         <StackMarquee />
+        <ProductPreview />
+        <StatsBand />
         <Features />
         <HowItWorks />
         <Speed />

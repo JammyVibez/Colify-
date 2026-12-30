@@ -16,14 +16,14 @@ class InvitationLink extends CustomEmailNotification
         return [TransactionalEmailChannel::class];
     }
 
-    public function __construct(public User $user, public bool $isTransactionalEmail = true)
+    public function __construct(public User $user, public bool $isTransactionalEmail = true, public ?TeamInvitation $invitation = null)
     {
         $this->onQueue('high');
     }
 
     public function toMail(): MailMessage
     {
-        $invitation = TeamInvitation::whereEmail($this->user->email)->first();
+        $invitation = $this->invitation ?? TeamInvitation::whereEmail($this->user->email)->first();
         $invitation_team = Team::find($invitation->team->id);
 
         $mail = new MailMessage;
