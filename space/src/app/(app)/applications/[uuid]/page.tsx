@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, GitBranch, Play, RotateCw, Rocket, Square } from "lucide-react";
+import { ArrowLeft, ExternalLink, GitBranch, Play, RotateCw, Rocket, Square, Trash2 } from "lucide-react";
 import { getApplicationDetail } from "@/lib/data";
 import { formatDateTime, hostnameFromUrl } from "@/lib/utils";
 import { ApiActionButton } from "@/components/app/api-action-button";
+import { ConfirmAction } from "@/components/app/confirm-action";
 import { OneClickRecovery } from "@/components/app/one-click-recovery";
 import { DeploymentRollbackButton } from "@/components/app/deployment-rollback-button";
 import { ApplicationTabs } from "@/components/app/application-tabs";
@@ -145,6 +146,19 @@ export default async function ApplicationDetailPage({
             <Square className="size-4" />
             Stop
           </ApiActionButton>
+          <ConfirmAction
+            endpoint={`applications/${appPath}`}
+            title={`Delete ${application.name}?`}
+            description="This stops the application, removes its container, configuration, and volumes, and deletes it from Space. This cannot be undone."
+            successTitle={`${application.name} deleted`}
+            confirmLabel="Delete application"
+            pendingLabel="Deleting application"
+            redirectTo="/applications"
+            variant="ghost"
+          >
+            <Trash2 className="size-4" />
+            Delete
+          </ConfirmAction>
         </div>
       </div>
 

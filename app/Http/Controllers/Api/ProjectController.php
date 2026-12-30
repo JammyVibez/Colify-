@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Project\DeleteProject;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Support\SpacePlans;
@@ -176,7 +177,8 @@ class ProjectController extends Controller
             return response()->json(['message' => 'Environment not found.'], 404);
         }
         // Redis connection URLs read REDIS_PASSWORD and REDIS_USERNAME; load the variables once, not per database.
-        $relations = ['applications', 'postgresqls', 'redis', 'mongodbs', 'mysqls', 'mariadbs', 'services'];
+        $databaseRelations = ['postgresqls', 'redis', 'mongodbs', 'mysqls', 'mariadbs', 'keydbs', 'dragonflies', 'clickhouses', 'sqlites'];
+        $relations = ['applications', ...$databaseRelations, 'services'];
         $environment = $environment->load([...$relations, 'redis.runtime_environment_variables']);
         $payload = $environment->withoutRelations()->toArray();
         foreach ($relations as $relation) {
@@ -184,6 +186,10 @@ class ProjectController extends Controller
                 ->map(fn ($resource) => Arr::except(serializeApiResource($resource), 'runtime_environment_variables'))
                 ->all();
         }
+        $payload['databases'] = collect($databaseRelations)
+            ->flatMap(fn (string $relation) => $payload[$relation])
+            ->values()
+            ->all();
 
         return response()->json(serializeApiResponse($payload));
     }
@@ -433,6 +439,7 @@ class ProjectController extends Controller
                     type: 'string',
                 )
             ),
+            new OA\Parameter(name: 'delete_resources', in: 'query', required: false, description: 'Delete every application, database, and service in the project first.', schema: new OA\Schema(type: 'boolean', default: false)),
         ],
         responses: [
             new OA\Response(
@@ -445,6 +452,11 @@ class ProjectController extends Controller
                             type: 'object',
                             properties: [
                                 'message' => ['type' => 'string', 'example' => 'Project deleted.'],
+                                'deleted' => ['type' => 'object', 'properties' => [
+                                    'applications' => ['type' => 'integer'],
+                                    'databases' => ['type' => 'integer'],
+                                    'services' => ['type' => 'integer'],
+                                ]],
                             ]
                         )
                     ),
@@ -482,13 +494,18 @@ class ProjectController extends Controller
             return response()->json(['message' => 'Project not found.'], 404);
         }
         $this->authorize('delete', $project);
-        if (! $project->isEmpty()) {
-            return response()->json(['message' => 'Project has resources, so it cannot be deleted.'], 400);
+
+        $deleteResources = $request->boolean('delete_resources');
+        if (! $deleteResources && ! $project->isEmpty()) {
+            return response()->json(['message' => 'Project has resources. Retry with delete_resources=true to delete them with the project.'], 400);
         }
 
-        $project->delete();
+        $deleted = app(DeleteProject::class)->handle($project, $deleteResources);
 
-        return response()->json(['message' => 'Project deleted.']);
+        return response()->json([
+            'message' => $deleteResources ? 'Project and its resources deleted.' : 'Project deleted.',
+            'deleted' => $deleted,
+        ]);
     }
 
     #[OA\Get(

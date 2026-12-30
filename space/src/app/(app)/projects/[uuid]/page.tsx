@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, Boxes, Database, Layers, Server } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Boxes, Database, Layers, Server, Trash2 } from "lucide-react";
 import { getProjectDetail } from "@/lib/data";
+import { ConfirmAction } from "@/components/app/confirm-action";
 import { ErrorNotice } from "@/components/app/error-notice";
 import { PageHeader } from "@/components/app/page-header";
 import { ResourceIcon } from "@/components/app/resource-icon";
@@ -67,6 +68,19 @@ export default async function ProjectDetailPage({
                 Deploy to project
               </Link>
             </Button>
+            <ConfirmAction
+              endpoint={`projects/${encodeURIComponent(project.uuid)}?delete_resources=1`}
+              title={`Delete ${project.name}?`}
+              description={`This permanently deletes the project, its environments, and every app, database, and service inside it (${applications.length} app${applications.length === 1 ? "" : "s"}, ${databases.length} database${databases.length === 1 ? "" : "s"}, ${services.length} service${services.length === 1 ? "" : "s"}). Running containers are stopped and removed. This cannot be undone.`}
+              successTitle={`${project.name} deleted`}
+              confirmLabel="Delete project"
+              pendingLabel="Deleting project"
+              redirectTo="/projects"
+              variant="outline"
+            >
+              <Trash2 className="size-3.5" />
+              Delete project
+            </ConfirmAction>
           </>
         }
       />

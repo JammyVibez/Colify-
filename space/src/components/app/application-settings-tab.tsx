@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Application } from "@/lib/types";
+import { ConfirmAction } from "@/components/app/confirm-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -283,6 +284,31 @@ export function ApplicationSettingsTab({ application }: { application: Applicati
         {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
         Save settings
       </Button>
+
+      <div className="mt-8 rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h3 className="text-[15px] font-semibold tracking-tight text-destructive">Danger zone</h3>
+            <p className="mt-1 max-w-xl text-[12.5px] leading-relaxed text-muted-foreground">
+              Delete this application, stop its container, and remove its configuration and volumes. This
+              cannot be undone.
+            </p>
+          </div>
+          <ConfirmAction
+            endpoint={`applications/${encodeURIComponent(application.uuid)}`}
+            title={`Delete ${application.name}?`}
+            description="This stops the application, removes its container, configuration, and volumes, and deletes it from Space. This cannot be undone."
+            successTitle={`${application.name} deleted`}
+            confirmLabel="Delete application"
+            pendingLabel="Deleting application"
+            redirectTo="/applications"
+            variant="destructive"
+          >
+            <Trash2 className="size-3.5" />
+            Delete application
+          </ConfirmAction>
+        </div>
+      </div>
     </form>
   );
 }

@@ -27,6 +27,7 @@ export function ConfirmAction({
   variant = "destructive",
   size = "sm",
   body,
+  redirectTo,
 }: {
   endpoint: string;
   method?: "POST" | "PATCH" | "DELETE" | "PUT";
@@ -39,6 +40,7 @@ export function ConfirmAction({
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
   body?: Record<string, unknown>;
+  redirectTo?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -56,7 +58,11 @@ export function ConfirmAction({
       if (!res.ok) throw new Error(data.message || data.error || "The request failed.");
       toast.success(successTitle);
       setOpen(false);
-      router.refresh();
+      if (redirectTo) {
+        router.push(redirectTo);
+      } else {
+        router.refresh();
+      }
     } catch (error) {
       toast.error("Request failed", {
         description: error instanceof Error ? error.message : "Try again.",
@@ -69,7 +75,7 @@ export function ConfirmAction({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant={variant} size={size}>
+        <Button type="button" variant={variant} size={size}>
           {children}
         </Button>
       </DialogTrigger>
@@ -79,10 +85,10 @@ export function ConfirmAction({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+          <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={() => void run()} disabled={pending}>
+          <Button type="button" variant="destructive" onClick={() => void run()} disabled={pending}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : null}
             {pending ? pendingLabel : confirmLabel}
           </Button>
