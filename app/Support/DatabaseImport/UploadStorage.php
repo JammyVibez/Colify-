@@ -3,7 +3,6 @@
 namespace App\Support\DatabaseImport;
 
 use App\Actions\Database\StartDatabaseImport;
-use App\Http\Middleware\LimitLivewireUploads;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\UploadedFile;
@@ -25,7 +24,10 @@ final class UploadStorage
     /** Bytes that the staged files and the unfinished uploads of all teams may use. */
     public const MAX_TOTAL_BYTES = 100 * 1024 ** 3;
 
-    /** Part of the disk that must stay free, but at least LimitLivewireUploads::MIN_FREE_BYTES. */
+    /** Bytes that must stay free on the disk for the database, Redis, and Docker. */
+    public const MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024;
+
+    /** Part of the disk that must stay free, but at least MIN_FREE_BYTES. */
     public const MIN_FREE_DISK_RATIO = 0.1;
 
     /** uploads:clear runs each hour and deletes chunks that are older than one hour. */
@@ -77,7 +79,7 @@ final class UploadStorage
                     throw new HttpException(422, 'The upload is larger than its declared size.');
                 }
 
-                if (self::disk()['free'] - $bytes < LimitLivewireUploads::MIN_FREE_BYTES) {
+                if (self::disk()['free'] - $bytes < self::MIN_FREE_BYTES) {
                     throw new HttpException(507, 'Not enough free disk space for uploads.');
                 }
 
@@ -124,7 +126,7 @@ final class UploadStorage
 
         $disk = self::disk();
         $unreceived = collect($reservations)->sum(fn (array $other): int => $other['reserved'] - $other['received']);
-        $minFreeBytes = max(LimitLivewireUploads::MIN_FREE_BYTES, (int) ($disk['total'] * self::MIN_FREE_DISK_RATIO));
+        $minFreeBytes = max(self::MIN_FREE_BYTES, (int) ($disk['total'] * self::MIN_FREE_DISK_RATIO));
         if ($minFreeBytes > $disk['free'] - $unreceived - $reservation['reserved']) {
             throw new HttpException(507, 'Not enough free disk space for this upload.');
         }

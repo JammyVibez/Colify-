@@ -2,13 +2,12 @@
 
 namespace App\Traits;
 
-use App\Livewire\GlobalSearch;
 use App\Models\Application;
 use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Server;
 use App\Models\Service;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 trait ClearsGlobalSearchCache
 {
@@ -20,7 +19,7 @@ trait ClearsGlobalSearchCache
                 if ($model->hasSearchableChanges()) {
                     $teamId = $model->getTeamIdForCache();
                     if (filled($teamId)) {
-                        GlobalSearch::clearTeamCache($teamId);
+                        self::clearSearchCacheForTeam($teamId);
                     }
                 }
             } catch (\Throwable $e) {
@@ -33,7 +32,7 @@ trait ClearsGlobalSearchCache
                 // Always clear cache when model is created
                 $teamId = $model->getTeamIdForCache();
                 if (filled($teamId)) {
-                    GlobalSearch::clearTeamCache($teamId);
+                    self::clearSearchCacheForTeam($teamId);
                 }
             } catch (\Throwable $e) {
                 // Silently fail cache clearing - don't break the create operation
@@ -45,12 +44,17 @@ trait ClearsGlobalSearchCache
                 // Always clear cache when model is deleted
                 $teamId = $model->getTeamIdForCache();
                 if (filled($teamId)) {
-                    GlobalSearch::clearTeamCache($teamId);
+                    self::clearSearchCacheForTeam($teamId);
                 }
             } catch (\Throwable $e) {
                 // Silently fail cache clearing - don't break the delete operation
             }
         });
+    }
+
+    private static function clearSearchCacheForTeam(int|string $teamId): void
+    {
+        Cache::forget('global_search_items_'.$teamId);
     }
 
     private function hasSearchableChanges(): bool

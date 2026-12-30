@@ -171,6 +171,7 @@ class Application extends BaseModel
     ];
 
     protected $fillable = [
+        'space_owner_id',
         'name',
         'description',
         'fqdn',
@@ -484,6 +485,11 @@ class Application extends BaseModel
             // was recorded for (ApplicationPreview::recordSameRepository()). The next webhook records it again.
             if ($application->wasChanged(['git_repository', 'source_id', 'source_type'])) {
                 $application->previews()->update(['is_same_repository' => false]);
+            }
+        });
+        static::creating(function (Application $application) {
+            if (empty($application->space_owner_id) && auth()->check()) {
+                $application->space_owner_id = auth()->id();
             }
         });
         static::created(function ($application) {

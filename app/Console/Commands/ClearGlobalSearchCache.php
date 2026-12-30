@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Livewire\GlobalSearch;
 use App\Models\Team;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -44,7 +43,7 @@ class ClearGlobalSearchCache extends Command
         return $this->clearTeamCache($teamId);
     }
 
-    private function clearTeamCache(int $teamId): int
+    private function clearTeamCache(int|string $teamId): int
     {
         $team = Team::find($teamId);
 
@@ -54,8 +53,8 @@ class ClearGlobalSearchCache extends Command
             return Command::FAILURE;
         }
 
-        GlobalSearch::clearTeamCache($teamId);
-        $this->info("✓ Cleared global search cache for team: {$team->name} (ID: {$teamId})");
+        Cache::forget('global_search_items_'.$teamId);
+        $this->info("Cleared global search cache for team: {$team->name} (ID: {$teamId})");
 
         return Command::SUCCESS;
     }
@@ -72,11 +71,11 @@ class ClearGlobalSearchCache extends Command
 
         $count = 0;
         foreach ($teams as $team) {
-            GlobalSearch::clearTeamCache($team->id);
+            Cache::forget('global_search_items_'.$team->id);
             $count++;
         }
 
-        $this->info("✓ Cleared global search cache for {$count} team(s)");
+        $this->info("Cleared global search cache for {$count} team(s)");
 
         return Command::SUCCESS;
     }

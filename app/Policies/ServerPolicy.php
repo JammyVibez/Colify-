@@ -6,6 +6,7 @@ use App\Enums\AccessLevel;
 use App\Models\Server;
 use App\Models\User;
 use App\Services\Access\AccessResolver;
+use App\Support\SpacePlans;
 use Illuminate\Auth\Access\Response;
 
 class ServerPolicy
@@ -23,7 +24,11 @@ class ServerPolicy
      */
     public function view(User $user, Server $server): bool
     {
-        return $user->teams->contains('id', $server->team_id);
+        if ($user->teams->contains('id', $server->team_id)) {
+            return true;
+        }
+
+        return SpacePlans::isSpaceAccount($user) && (int) $server->team_id === 0;
     }
 
     /**
@@ -65,6 +70,10 @@ class ServerPolicy
         $teamWideWrite = $resolver->allowsTeamWide($user, AccessLevel::Write, $teamId);
 
         if ($server->isLocalhost()) {
+            if (SpacePlans::isSpaceAccount($user) && $teamId === 0) {
+                return Response::allow();
+            }
+
             return $teamWideWrite && $user->isAdminOfTeam($teamId)
                 ? Response::allow()
                 : Response::deny('Only an admin can place resources on the server that runs Coolify.');

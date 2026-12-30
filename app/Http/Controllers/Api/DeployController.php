@@ -17,6 +17,7 @@ use App\Models\Service;
 use App\Models\Tag;
 use App\Services\Access\AccessResolver;
 use App\Support\ResourceStartActivity;
+use App\Support\SpacePlans;
 use App\Support\ValidationPatterns;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
@@ -268,7 +269,10 @@ class DeployController extends Controller
 
         // Perform the cancellation
         $cancelled = false;
-        $deploymentServer = Server::whereTeamId($teamId)->find($deployment->server_id);
+        $deploymentServer = Server::query()->find($deployment->server_id);
+        if ($deploymentServer && ! SpacePlans::isSpaceAccount($request->user()) && (int) $deploymentServer->team_id !== (int) $teamId) {
+            $deploymentServer = null;
+        }
 
         try {
             // Mark deployment as cancelled

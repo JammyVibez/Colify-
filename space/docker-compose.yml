@@ -1,0 +1,18 @@
+services:
+  space:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: space-frontend:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # URL of the Coolify backend REST API. It must be reachable from inside this container.
+      # If the backend runs on the host, http://host.docker.internal:8000 works with the extra_hosts entry below.
+      COOLIFY_API_URL: ${COOLIFY_API_URL:-http://host.docker.internal:8000}
+      # Public URL where users open Space. Used in password-reset mail links.
+      SPACE_URL: ${SPACE_URL:-http://localhost:3000}
+      NODE_ENV: production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

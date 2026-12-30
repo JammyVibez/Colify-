@@ -33,6 +33,7 @@ use App\Services\Dns\ManagedDnsRecordCleanup;
 use App\Services\Dns\ResourceDnsRecords;
 use App\Services\DockerImageParser;
 use App\Support\DomainPortOverrides;
+use App\Support\SpacePlans;
 use App\Support\ValidationPatterns;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -375,6 +376,9 @@ class ApplicationsController extends Controller
 
         $applications = Application::ownedByCurrentTeamAPI($teamId)
             ->with($applicationRelations)
+            ->when((int) $teamId === 0 && ! $request->user()->canAccessSystemResources(), function ($query) use ($request) {
+                $query->where('space_owner_id', $request->user()->id);
+            })
             ->when($tagName, function ($query, $tagName) {
                 $query->whereHas('tags', function ($query) use ($tagName) {
                     $query->where('name', $tagName);
@@ -1620,11 +1624,22 @@ class ApplicationsController extends Controller
             return invalidTokenResponse();
         }
 
+        if ($limitResponse = SpacePlans::enforce($request->user(), 'applications')) {
+            return $limitResponse;
+        }
+
         // removeUnnecessaryFieldsFromRequest() strips force_domain_override before the docker_compose_domains checks run.
         $forceDomainOverride = $request->boolean('force_domain_override');
 
         if ($request->instant_deploy) {
             abort_unless($request->user()->tokenCan('deploy') || $request->user()->tokenCan('root'), 403, 'Missing required permissions: deploy');
+        }
+
+        if (SpacePlans::isSpaceAccount($request->user()) && blank($request->server_uuid)) {
+            $platformServer = Server::query()->find(0) ?? Server::query()->where('team_id', 0)->first();
+            if ($platformServer) {
+                $request->merge(['server_uuid' => $platformServer->uuid]);
+            }
         }
 
         $return = validateIncomingRequest($request);
@@ -1771,7 +1786,14 @@ class ApplicationsController extends Controller
             return response()->json(['message' => 'Environment not found.'], 404);
         }
         $this->authorize('create', [Application::class, $environment]);
-        $server = Server::whereTeamId($teamId)->whereUuid($serverUuid)->first();
+        $serverQuery = Server::whereUuid($serverUuid);
+        if (SpacePlans::isSpaceAccount($request->user())) {
+            // Space customers can deploy to the shared platform server of the root team.
+            $serverQuery->whereIn('team_id', [(int) $teamId, 0]);
+        } else {
+            $serverQuery->whereTeamId($teamId);
+        }
+        $server = $serverQuery->first();
         if (! $server) {
             return response()->json(['message' => 'Server not found.'], 404);
         }

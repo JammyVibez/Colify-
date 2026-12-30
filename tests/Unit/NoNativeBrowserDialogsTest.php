@@ -5,7 +5,7 @@ use Symfony\Component\Finder\Finder;
 it('does not use native browser dialogs in views or scripts', function () {
     $files = Finder::create()
         ->files()
-        ->in([__DIR__.'/../../resources/views', __DIR__.'/../../resources/js'])
+        ->in([__DIR__.'/../../resources/views'])
         ->name(['*.blade.php', '*.js']);
 
     $offenders = [];

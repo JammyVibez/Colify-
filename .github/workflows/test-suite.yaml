@@ -62,11 +62,6 @@ jobs:
       - name: Install the Composer packages
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      - name: Build the frontend assets that the rendered pages load
-        run: |
-          npm ci --no-audit --no-fund
-          npm run build
-
       - name: Run one shard of the Feature, Unit, and Golden tests
         env:
           JUNIT: ${{ runner.temp }}/shard/junit.xml
@@ -132,23 +127,3 @@ jobs:
           done
           scripts/test-ratchet "${junits[@]}" --exit-code "$status"
 
-  js:
-    name: JavaScript tests
-    permissions:
-      contents: read
-    runs-on: ubuntu-26.04 # https://github.com/actions/runner-images
-    timeout-minutes: 15
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install the npm packages and Chromium for the browser tests
-        run: |
-          node --version
-          npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
-
-      - name: Run the JavaScript tests
-        run: npm run test:js

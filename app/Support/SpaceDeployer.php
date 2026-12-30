@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Application;
+use App\Models\Environment;
+use App\Models\GithubApp;
+use App\Models\PrivateKey;
+use App\Models\Project;
+use App\Models\Server;
+use App\Models\User;
+use RuntimeException;
+
+/**
+ * Creates Space applications on the managed platform server. Private GitHub
+ * repositories get a per-repository deploy key from the user's own GitHub token.
+ */
+final class SpaceDeployer
+{
+    /**
+     * @return array{application: Application, private: bool, full_name: string, branch: string, build_pack: string}
+     */
+    public static function createApplication(
+        User $user,
+        Project $project,
+        string $owner,
+        string $repo,
+        string $branch,
+        string $buildPack,
+        string $name,
+        ?string $token,
+        ?bool $private = null,
+    ): array {
+        $fullName = $owner.'/'.$repo;
+        $server = self::platformServer($project);
+
+        if ($private === null) {
+            $private = false;
+            if (filled($token)) {
+                try {
+                    $info = SpaceGithub::repository($token, $owner, $repo);
+                    $private = (bool) ($info['private'] ?? false);
+                } catch (RuntimeException) {
+                    // Let the build report an unreachable public repository.
+                }
+            }
+        }
+
+        if ($private && blank($token)) {
+            throw new RuntimeException('Connect GitHub again to deploy a private repository.');
+        }
+
+        $environment = $project->environments()->where('name', 'production')->first()
+            ?? $project->environments()->first();
+        if (! $environment instanceof Environment) {
+            $environment = $project->environments()->create(['name' => 'production']);
+        }
+
+        $destination = $server->destinations()->first();
+        if (! $destination) {
+            throw new RuntimeException('Space could not find a deployment destination. Try again in a moment.');
+        }
+
+        $application = new Application;
+        $application->name = $name;
+        $application->description = 'Deployed from Space';
+        $application->git_repository = $fullName;
+        $application->git_branch = $branch ?: 'main';
+        $application->build_pack = $buildPack ?: 'railpack';
+        $application->ports_exposes = $application->build_pack === 'dockercompose' ? '80' : '3000';
+        $application->environment_id = $environment->id;
+        $application->destination_id = $destination->id;
+        $application->destination_type = $destination->getMorphClass();
+        $application->space_owner_id = $user->id;
+
+        if ($private) {
+            $keyPair = generateSSHKey('ed25519');
+            $key = PrivateKey::query()->create([
+                'name' => 'Space deploy key '.$name.' '.$fullName,
+                'description' => 'Created by Space for '.$fullName,
+                'private_key' => $keyPair['private'],
+                'is_git_related' => true,
+                'team_id' => $project->team_id,
+            ]);
+            SpaceGithub::addDeployKey((string) $token, $fullName, 'Space deploy key for '.$name, $keyPair['public']);
+            $application->private_key_id = $key->id;
+        } else {
+            $githubApp = GithubApp::query()->find(0);
+            $application->source_type = GithubApp::class;
+            $application->source_id = $githubApp?->id;
+        }
+
+        $application->save();
+
+        if (blank($application->fqdn)) {
+            $application->fqdn = generateUrl(server: $server, random: $application->uuid);
+            $application->save();
+        }
+
+        $application->settings()->update([
+            'is_static' => $application->build_pack === 'static',
+            'is_auto_deploy_enabled' => true,
+            'is_force_https_enabled' => true,
+            'is_preview_deployments_enabled' => false,
+        ]);
+
+        $application->isConfigurationChanged(true);
+
+        return [
+            'application' => $application->fresh(),
+            'private' => $private,
+            'full_name' => $fullName,
+            'branch' => $application->git_branch,
+            'build_pack' => $application->build_pack,
+        ];
+    }
+
+    public static function platformServer(Project $project): Server
+    {
+        $server = Server::query()->find(0) ?? Server::query()->where('team_id', 0)->first();
+        if (! $server) {
+            $server = Server::query()->where('team_id', $project->team_id)->first();
+        }
+        if (! $server) {
+            throw new RuntimeException('No server is available right now. Try again in a moment.');
+        }
+
+        return $server;
+    }
+}

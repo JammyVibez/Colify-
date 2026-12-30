@@ -16,7 +16,6 @@ use App\Support\ValidationPatterns;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Livewire\Attributes\Locked;
 
 /**
  * @property string $build_pack
@@ -34,13 +33,10 @@ trait HasRepositoryDetection
     /**
      * Build pack that the scan selected from a file in the base directory.
      */
-    #[Locked]
     public ?string $suggestedBuildPack = null;
 
-    #[Locked]
     public array $detectedDockerfiles = [];
 
-    #[Locked]
     public array $detectedDockerComposeFiles = [];
 
     public ?string $selectedDockerfile = null;
@@ -49,15 +45,12 @@ trait HasRepositoryDetection
 
     public ?int $detectedPort = null;
 
-    #[Locked]
     public array $dockerfilePorts = [];
 
-    #[Locked]
     public array $detectedEnvFiles = [];
 
     public ?string $selectedEnvFile = null;
 
-    #[Locked]
     public array $parsedEnvFiles = [];
 
     public array $envExampleVars = [];

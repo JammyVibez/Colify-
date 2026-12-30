@@ -60,18 +60,6 @@ USER www-data
 FROM node:${NODE_VERSION}-alpine3.24 AS nodejs
 
 # =================================================================
-# Stage 2: Frontend assets compilation
-# =================================================================
-FROM nodejs AS static-assets
-
-WORKDIR /app
-COPY package*.json vite.config.js postcss.config.cjs ./
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci
-COPY . .
-RUN npm run build
-
-# =================================================================
 # Stage 3: Terminal dependencies (match the production Node.js ABI and libc)
 # =================================================================
 FROM serversideup/php:${SERVERSIDEUP_PHP_VERSION} AS terminal-dependencies
@@ -186,7 +174,6 @@ COPY --chmod=755 docker/production/entrypoint.d/ /etc/entrypoint.d
 
 # Copy application files from previous stages
 COPY --from=base --chown=www-data:www-data /var/www/html/vendor ./vendor
-COPY --from=static-assets --chown=www-data:www-data /app/public/build ./public/build
 
 # Copy application source code
 COPY --chown=www-data:www-data composer.json composer.lock ./

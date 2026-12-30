@@ -22,6 +22,7 @@ use App\Models\ServerSetting;
 use App\Models\Team;
 use App\Rules\ValidServerIp;
 use App\Services\ServerTransfer\ServerTransferClaimer;
+use App\Support\SpacePlans;
 use App\Support\ValidationPatterns;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -161,18 +162,22 @@ class ServersController extends Controller
         if (is_null($teamId)) {
             return invalidTokenResponse();
         }
-        $servers = ModelsServer::whereTeamId($teamId)->select('id', 'name', 'uuid', 'ip', 'user', 'port', 'description')->get()->load(['settings'])->map(function ($server) {
+        $serverQuery = ModelsServer::whereTeamId($teamId);
+        if (SpacePlans::isSpaceAccount($request->user())) {
+            $serverQuery->orWhere('team_id', 0);
+        }
+        $servers = $serverQuery->select('id', 'name', 'uuid', 'team_id', 'ip', 'user', 'port', 'description')->get()->load(['settings'])->map(function ($server) {
             $server['is_reachable'] = $server->settings->is_reachable;
             $server['is_usable'] = $server->settings->is_usable;
 
             return $server;
         });
-        $servers = $servers->map(function ($server) {
+        $servers = $servers->map(function ($server) use ($request, $teamId) {
             $settings = $this->removeSensitiveDataFromSettings($server->settings);
             $server = $this->removeSensitiveData($server);
             data_set($server, 'settings', $settings);
 
-            return $server;
+            return $this->maskPlatformServer($request, $server, $teamId);
         });
 
         return response()->json($servers);
@@ -223,13 +228,13 @@ class ServersController extends Controller
         if (is_null($teamId)) {
             return invalidTokenResponse();
         }
-        $server = ModelsServer::whereTeamId($teamId)->whereUuid($request->route('uuid'))->first();
+        $server = $this->findVisibleServer($request, $teamId, $request->route('uuid'));
         if (is_null($server)) {
             return response()->json(['message' => 'Server not found.'], 404);
         }
         $this->authorize('view', $server);
         if ($with_resources) {
-            $server['resources'] = $server->definedResources()->map(function ($resource) {
+            $server['resources'] = $this->visibleResources($request, $teamId, $server)->map(function ($resource) {
                 $payload = [
                     'id' => $resource->id,
                     'uuid' => $resource->uuid,
@@ -250,6 +255,7 @@ class ServersController extends Controller
         $settings = $this->removeSensitiveDataFromSettings($server->settings);
         $server = $this->removeSensitiveData($server);
         data_set($server, 'settings', $settings);
+        $server = $this->maskPlatformServer($request, $server, $teamId);
 
         return response()->json(serializeApiResponse($server));
     }
@@ -305,11 +311,12 @@ class ServersController extends Controller
         if (is_null($teamId)) {
             return invalidTokenResponse();
         }
-        $server = ModelsServer::whereTeamId($teamId)->whereUuid($request->route('uuid'))->first();
+        $server = $this->findVisibleServer($request, $teamId, $request->route('uuid'));
         if (is_null($server)) {
             return response()->json(['message' => 'Server not found.'], 404);
         }
-        $server['resources'] = $server->definedResources()->map(function ($resource) {
+        $this->authorize('view', $server);
+        $server['resources'] = $this->visibleResources($request, $teamId, $server)->map(function ($resource) {
             $payload = [
                 'id' => $resource->id,
                 'uuid' => $resource->uuid,
@@ -325,6 +332,82 @@ class ServersController extends Controller
         $server = $this->removeSensitiveData($server);
 
         return response()->json(serializeApiResponse(data_get($server, 'resources')));
+    }
+
+    private function maskPlatformResourceServer(Request $request, $server, int|string $teamId)
+    {
+        return $this->maskPlatformServer($request, $server, $teamId);
+    }
+
+    /**
+     * Space customers never see the platform host. The shared server looks like
+     * a managed Space server with no address or login details.
+     */
+    private function maskPlatformServer(Request $request, $server, int|string $teamId)
+    {
+        if (! $request->user() || ! SpacePlans::isSpaceAccount($request->user())) {
+            return $server;
+        }
+        $serverTeamId = data_get($server, 'team_id');
+        $platformUuid = ModelsServer::query()->find(0)?->uuid;
+        $isPlatform = ($serverTeamId !== null && (int) $serverTeamId === 0)
+            || ($platformUuid !== null && data_get($server, 'uuid') === $platformUuid);
+        if (! $isPlatform) {
+            return $server;
+        }
+
+        foreach ([
+            'name' => 'Space Cloud',
+            'description' => 'Managed by Space',
+            'ip' => null,
+            'user' => null,
+            'port' => null,
+            'team_id' => (int) $teamId,
+            'is_coolify_host' => false,
+            'is_reachable' => true,
+            'is_usable' => true,
+        ] as $key => $value) {
+            try {
+                $server[$key] = $value;
+            } catch (\Throwable) {
+                // Ignore fields that cannot be changed on this payload.
+            }
+        }
+        if (method_exists($server, 'forget')) {
+            $server->forget('proxy');
+        }
+
+        return $server;
+    }
+
+    private function findVisibleServer(Request $request, int|string $teamId, ?string $uuid): ?ModelsServer
+    {
+        $query = ModelsServer::whereUuid($uuid);
+        if (SpacePlans::isSpaceAccount($request->user())) {
+            $query->whereIn('team_id', [(int) $teamId, 0]);
+        } else {
+            $query->whereTeamId($teamId);
+        }
+
+        return $query->first();
+    }
+
+    /**
+     * Resources of a shared platform server stay private to the team that owns them.
+     */
+    private function visibleResources(Request $request, int|string $teamId, ModelsServer $server)
+    {
+        $resources = $server->definedResources();
+
+        if ($request->user()->canAccessSystemResources()) {
+            return $resources;
+        }
+
+        return $resources->filter(function ($resource) use ($teamId): bool {
+            $resourceTeamId = $resource->team()?->id;
+
+            return $resourceTeamId !== null && (int) $resourceTeamId === (int) $teamId;
+        })->values();
     }
 
     #[OA\Get(

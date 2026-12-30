@@ -21,6 +21,7 @@ use App\Http\Middleware\KeepConcurrentTeamSwitch;
 use App\Http\Middleware\PreventHtmlTransform;
 use App\Http\Middleware\PreventRequestsDuringMaintenance;
 use App\Http\Middleware\RedirectIfAuthenticated;
+use App\Http\Middleware\RedirectToSpace;
 use App\Http\Middleware\RequirePassword;
 use App\Http\Middleware\RequireTeamTwoFactor;
 use App\Http\Middleware\SwitchToResourceTeam;
@@ -67,6 +68,8 @@ class Kernel extends HttpKernel
         TrimStrings::class,
         ConvertEmptyStringsToNull::class,
         InvokeDeferredCallbacks::class,
+        // Space (Next.js) is the frontend. Legacy browser pages redirect to it.
+        RedirectToSpace::class,
 
     ];
 

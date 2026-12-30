@@ -29,10 +29,10 @@ class CreateNewUser implements CreatesNewUsers
      *
      * @param  array<string, string>  $input
      */
-    public function create(array $input): User
+    public function create(array $input, bool $ignoreRegistrationSetting = false): User
     {
         $settings = instanceSettings();
-        if (! $settings->isPasswordRegistrationAllowed()) {
+        if (! $ignoreRegistrationSetting && ! $settings->isPasswordRegistrationAllowed()) {
             abort(403);
         }
 

@@ -120,6 +120,11 @@ class AddServerTimingHeaders
             return $response;
         }
 
+        // The HUD view belongs to the old Blade UI. Space is a separate app, so only inject it when it exists.
+        if (! view()->exists('components.server-timing-hud')) {
+            return $response;
+        }
+
         $hud = view('components.server-timing-hud', [
             'metrics' => $metrics,
             'path' => '/'.ltrim($request->path(), '/'),

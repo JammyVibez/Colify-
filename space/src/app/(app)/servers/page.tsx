@@ -1,0 +1,95 @@
+import Link from "next/link";
+import { ArrowUpRight, Globe2, Server as ServerIcon } from "lucide-react";
+import { getServers } from "@/lib/data";
+import { ErrorNotice } from "@/components/app/error-notice";
+import { resourceState } from "@/lib/status";
+import { formatRelativeTime } from "@/lib/utils";
+import { PageHeader } from "@/components/app/page-header";
+import { ResourceStatusBadge, StatusDot } from "@/components/app/status-badge";
+import { EmptyState } from "@/components/app/empty-state";
+import { Badge } from "@/components/ui/badge";
+
+export const metadata = { title: "Servers" };
+
+export default async function ServersPage() {
+  const { data: servers, ok, error } = await getServers();
+  const online = servers.filter((s) => s.is_reachable !== false && resourceState(s.status) !== "stopped").length;
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Resources"
+        title="Servers"
+        description="Every host Space manages for you. Docker, proxy, and TLS are handled automatically."
+        actions={
+          <Badge variant="outline" className="h-8 gap-1.5 px-3 text-xs">
+            <span className="size-1.5 rounded-full bg-foreground" />
+            {online} of {servers.length} online
+          </Badge>
+        }
+      />
+
+      {servers.length === 0 ? (
+        <EmptyState
+          icon={ServerIcon}
+          title="No servers connected"
+          description="Servers that host your applications and databases appear here."
+        />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {servers.map((server) => {
+            const isOnline =
+              server.is_reachable !== false && resourceState(server.status) !== "stopped";
+            return (
+              <Link
+                key={server.uuid}
+                href={`/servers/${server.uuid}`}
+                className="card-glow group relative overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl transition-all hover:border-primary/35 hover:bg-surface-1"
+              >
+                <div className="pointer-events-none absolute -right-12 -top-14 size-36 rounded-full bg-primary/10 blur-3xl" />
+                <div className="relative flex items-start justify-between gap-3">
+                  <span className="flex size-12 items-center justify-center rounded-2xl border border-border bg-gradient-to-br from-primary/25 to-[#a1a1aa]/10 text-foreground">
+                    <ServerIcon className="size-5" />
+                  </span>
+                  <ArrowUpRight className="size-4 text-muted-foreground transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />
+                </div>
+                <div className="relative mt-4 flex items-center gap-2">
+                  <h2 className="truncate text-[16px] font-semibold tracking-tight">{server.name}</h2>
+                  <StatusDot tone={isOnline ? "success" : "warning"} pulse={isOnline} />
+                </div>
+                <p className="relative mt-1 line-clamp-1 text-[13px] text-muted-foreground">
+                  {server.description || "Managed server"}
+                </p>
+                <div className="relative mt-4 grid grid-cols-2 gap-2 text-[11.5px]">
+                  <div className="rounded-xl border border-border bg-surface-1 px-3 py-2">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      IP address
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-foreground/85">{server.ip || "—"}</p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-surface-1 px-3 py-2">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      SSH
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-foreground/85">
+                      {server.user || "root"}@{server.ip || "—"}:{server.port || 22}
+                    </p>
+                  </div>
+                </div>
+                <div className="relative mt-4 flex items-center justify-between border-t border-border/70 pt-3">
+                  <ResourceStatusBadge status={isOnline ? "running" : "stopped"} />
+                  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <Globe2 className="size-3" />
+                    {formatRelativeTime(server.updated_at ?? server.created_at)}
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {!ok && <ErrorNotice message={error} className="mt-5" />}
+    </div>
+  );
+}

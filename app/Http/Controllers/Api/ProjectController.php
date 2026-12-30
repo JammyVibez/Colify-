@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Project;
+use App\Support\SpacePlans;
 use App\Support\ValidationPatterns;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,12 @@ class ProjectController extends Controller
         if (is_null($teamId)) {
             return invalidTokenResponse();
         }
-        $projects = Project::whereTeamId($teamId)->select('id', 'name', 'description', 'uuid')->get();
+        $projects = Project::whereTeamId($teamId)
+            ->when((int) $teamId === 0 && ! $request->user()->canAccessSystemResources(), function ($query) use ($request) {
+                $query->where('space_owner_id', $request->user()->id);
+            })
+            ->select('id', 'name', 'description', 'uuid')
+            ->get();
 
         return response()->json(serializeApiResponse($projects),
         );
@@ -95,7 +101,7 @@ class ProjectController extends Controller
             return invalidTokenResponse();
         }
         $project = Project::whereTeamId($teamId)->whereUuid($request->route('uuid'))->first();
-        if (! $project) {
+        if (! $project || ((int) $teamId === 0 && ! $request->user()->canAccessSystemResources() && (int) $project->space_owner_id !== (int) $request->user()->id)) {
             return response()->json(['message' => 'Project not found.'], 404);
         }
         $this->authorize('view', $project);
@@ -156,7 +162,7 @@ class ProjectController extends Controller
             return response()->json(['message' => 'Environment name or UUID is required.'], 422);
         }
         $project = Project::whereTeamId($teamId)->whereUuid($request->route('uuid'))->first();
-        if (! $project) {
+        if (! $project || ((int) $teamId === 0 && ! $request->user()->canAccessSystemResources() && (int) $project->space_owner_id !== (int) $request->user()->id)) {
             return response()->json(['message' => 'Project not found.'], 404);
         }
         $this->authorize('view', $project);
@@ -247,6 +253,10 @@ class ProjectController extends Controller
             return invalidTokenResponse();
         }
         $this->authorize('create', [Project::class]);
+
+        if ($limitResponse = SpacePlans::enforce($request->user(), 'projects')) {
+            return $limitResponse;
+        }
 
         $return = validateIncomingRequest($request);
         if ($return instanceof JsonResponse) {

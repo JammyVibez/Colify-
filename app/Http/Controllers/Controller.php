@@ -39,7 +39,7 @@ class Controller extends BaseController
 
     public function verify()
     {
-        return view('auth.verify-email');
+        return redirect()->away(space_url('/login'));
     }
 
     public function email_verify(Request $request)
@@ -66,7 +66,7 @@ class Controller extends BaseController
             event(new Verified($user));
         }
 
-        return redirect(RouteServiceProvider::HOME);
+        return redirect()->away(space_url('/login?verified=1'));
     }
 
     public function forgot_password(Request $request)

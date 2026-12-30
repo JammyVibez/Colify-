@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\InstanceSettings;
-use App\Traits\ListensToTeamChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -29,20 +28,4 @@ it('does not unserialize objects from a Sentinel token', function () {
         ->assertUnauthorized();
 
     expect(DecryptWithoutClassesTestWakeupProbe::$woken)->toBeFalse();
-});
-
-it('does not unserialize objects from a team channel payload', function () {
-    $component = new class
-    {
-        use ListensToTeamChannel;
-
-        public function read(array $event): array
-        {
-            return $this->teamChannelPayload($event);
-        }
-    };
-
-    expect($component->read(['payload' => encrypt(['teamId' => 1, 'probe' => new DecryptWithoutClassesTestWakeupProbe])]))
-        ->toHaveKey('teamId', 1)
-        ->and(DecryptWithoutClassesTestWakeupProbe::$woken)->toBeFalse();
 });

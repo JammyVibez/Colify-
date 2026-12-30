@@ -43,40 +43,7 @@ test('adds Server-Timing and debug headers when server_timing is enabled', funct
     expect($serverTiming)->toMatch('/html;desc="Response bytes";dur=\d+/');
 });
 
-test('injects on-screen HUD into full HTML documents when server_timing is enabled', function () {
-    Config::set('app.server_timing', true);
-
-    $middleware = new AddServerTimingHeaders;
-    $request = Request::create('/projects', 'GET');
-
-    $response = $middleware->handle($request, function () {
-        DB::select('select 1');
-
-        return response('<!DOCTYPE html><html><body><main>projects</main></body></html>', 200, [
-            'Content-Type' => 'text/html; charset=UTF-8',
-        ]);
-    });
-
-    $body = $response->getContent();
-    expect($body)
-        ->toContain('id="server-timing-hud"')
-        ->toContain('data-metrics=')
-        ->toContain('</body>');
-    expect(substr_count($body, 'id="server-timing-hud"'))->toBe(1);
-    // Inline <script> must not embed literal HTML closers (browser ends the script early).
-    $hudScript = null;
-    if (preg_match('/id="server-timing-hud".*?<script data-navigate-once>(.*?)<\/script>/s', $body, $m)) {
-        $hudScript = $m[1];
-    }
-    expect($hudScript)->not->toBeNull();
-    expect($hudScript)
-        ->not->toContain('</body>')
-        ->not->toContain('</BODY>')
-        ->not->toContain('</script>')
-        ->not->toContain('</SCRIPT>');
-});
-
-test('removes stale Content-Length after injecting the HUD', function () {
+test('adds headers but no HUD to HTML documents when the old Blade HUD view is gone', function () {
     Config::set('app.server_timing', true);
 
     $middleware = new AddServerTimingHeaders;
@@ -90,8 +57,10 @@ test('removes stale Content-Length after injecting the HUD', function () {
         ]);
     });
 
-    expect($response->getContent())->toContain('id="server-timing-hud"');
-    expect($response->headers->has('Content-Length'))->toBeFalse();
+    expect($response->headers->has('Server-Timing'))->toBeTrue();
+    expect($response->getContent())->toBe($html);
+    expect($response->getContent())->not->toContain('server-timing-hud');
+    expect($response->headers->get('Content-Length'))->toBe((string) strlen($html));
 });
 
 test('does not inject HUD into non-HTML or fragment responses', function () {

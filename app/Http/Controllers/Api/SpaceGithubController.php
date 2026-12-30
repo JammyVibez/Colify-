@@ -1,0 +1,228 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Project;
+use App\Models\User;
+use App\Support\SpaceDeployer;
+use App\Support\SpaceGithub;
+use App\Support\SpacePlans;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Personal GitHub connection for Space customers. The token stays encrypted and
+ * hidden on the user. The API lists repositories, branches, and deploy packs,
+ * and creates applications for public and private repositories.
+ */
+class SpaceGithubController extends Controller
+{
+    public function show(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        return response()->json([
+            'connected' => filled($user->space_github_token),
+            'username' => $user->space_github_username,
+        ]);
+    }
+
+    public function storeToken(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string', 'min:20', 'max:255'],
+        ]);
+
+        $response = $this->github($data['token'])->get(SpaceGithub::API.'/user');
+        if ($response->failed()) {
+            return response()->json([
+                'message' => 'GitHub rejected this token. Create a classic token with repo read access and try again.',
+            ], 422);
+        }
+
+        $user = $request->user();
+        $user->forceFill([
+            'space_github_token' => $data['token'],
+            'space_github_username' => $response->json('login'),
+        ])->save();
+
+        return response()->json([
+            'connected' => true,
+            'username' => $user->space_github_username,
+        ]);
+    }
+
+    public function destroy(Request $request): JsonResponse
+    {
+        $request->user()->forceFill([
+            'space_github_token' => null,
+            'space_github_username' => null,
+        ])->save();
+
+        return response()->json([
+            'connected' => false,
+            'username' => null,
+        ]);
+    }
+
+    public function repositories(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (blank($user->space_github_token)) {
+            return $this->notConnected();
+        }
+
+        $response = $this->github($user->space_github_token)
+            ->get(SpaceGithub::API.'/user/repos', [
+                'per_page' => 100,
+                'sort' => 'updated',
+                'affiliation' => 'owner,collaborator,organization_member',
+            ]);
+
+        if ($response->status() === 401) {
+            return response()->json(['message' => 'GitHub rejected the saved token. Connect GitHub again.'], 422);
+        }
+        if ($response->failed()) {
+            return response()->json(['message' => 'GitHub could not list your repositories. Try again.'], 502);
+        }
+
+        $repositories = collect($response->json() ?? [])
+            ->filter(fn ($repo) => is_array($repo) && filled($repo['full_name'] ?? null))
+            ->map(fn (array $repo) => [
+                'full_name' => $repo['full_name'],
+                'name' => $repo['name'] ?? $repo['full_name'],
+                'owner' => data_get($repo, 'owner.login'),
+                'private' => (bool) ($repo['private'] ?? false),
+                'deployable' => true,
+                'default_branch' => $repo['default_branch'] ?? 'main',
+                'description' => $repo['description'] ?? null,
+                'language' => $repo['language'] ?? null,
+                'updated_at' => $repo['updated_at'] ?? null,
+                'html_url' => $repo['html_url'] ?? null,
+            ])
+            ->values();
+
+        return response()->json([
+            'username' => $user->space_github_username,
+            'repositories' => $repositories,
+        ]);
+    }
+
+    public function repository(Request $request, string $owner, string $repo): JsonResponse
+    {
+        $user = $request->user();
+        if (blank($user->space_github_token)) {
+            return $this->notConnected();
+        }
+
+        $fullName = $owner.'/'.$repo;
+        $client = $this->github($user->space_github_token);
+        $repoResponse = $client->get(SpaceGithub::API.'/repos/'.$fullName);
+        if ($repoResponse->status() === 404) {
+            return response()->json(['message' => 'Repository not found.'], 404);
+        }
+        if ($repoResponse->failed()) {
+            return response()->json(['message' => 'GitHub could not read this repository. Try again.'], 502);
+        }
+
+        $defaultBranch = $repoResponse->json('default_branch') ?? 'main';
+        $private = (bool) $repoResponse->json('private');
+
+        $branchesResponse = $client->get(SpaceGithub::API.'/repos/'.$fullName.'/branches', ['per_page' => 100]);
+        $branches = collect($branchesResponse->successful() ? ($branchesResponse->json() ?? []) : [])
+            ->map(fn ($branch) => is_array($branch) ? ($branch['name'] ?? null) : null)
+            ->filter()
+            ->values();
+        if ($branches->isEmpty()) {
+            $branches = collect([$defaultBranch]);
+        }
+
+        return response()->json([
+            'full_name' => $repoResponse->json('full_name') ?? $fullName,
+            'name' => $repoResponse->json('name') ?? $repo,
+            'private' => $private,
+            'deployable' => true,
+            'default_branch' => $defaultBranch,
+            'branches' => $branches,
+            'build_pack' => SpaceGithub::detectBuildPack($user->space_github_token, $fullName, $defaultBranch),
+            'git_repository' => 'https://github.com/'.$fullName,
+        ]);
+    }
+
+    public function deploy(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'repo' => ['required', 'string', 'regex:/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/'],
+            'branch' => ['nullable', 'string', 'max:255'],
+            'build_pack' => ['nullable', 'string', 'in:railpack,dockerfile,static,dockercompose'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'project_uuid' => ['required', 'string'],
+            'environment_name' => ['nullable', 'string', 'max:255'],
+            'server_uuid' => ['nullable', 'string'],
+        ]);
+
+        $user = $request->user();
+        if (blank($user->space_github_token)) {
+            return $this->notConnected();
+        }
+        if ($limit = SpacePlans::enforce($user, 'applications')) {
+            return $limit;
+        }
+
+        [$owner, $repo] = explode('/', $data['repo'], 2);
+        $teamId = (int) (getTeamIdFromToken() ?? 0);
+
+        $project = Project::query()->where('team_id', $teamId)->where('uuid', $data['project_uuid'])->first();
+        if (! $project) {
+            return response()->json(['message' => 'Project not found.'], 404);
+        }
+
+        try {
+            $info = SpaceGithub::repository($user->space_github_token, $owner, $repo);
+            $branch = $data['branch'] ?? null ?: ($info['default_branch'] ?? 'main');
+            $buildPack = $data['build_pack'] ?? null ?: SpaceGithub::detectBuildPack($user->space_github_token, $owner.'/'.$repo, $branch);
+            $name = $data['name'] ?? null ?: strtolower($repo);
+
+            $result = SpaceDeployer::createApplication(
+                user: $user,
+                project: $project,
+                owner: $owner,
+                repo: $repo,
+                branch: $branch,
+                buildPack: $buildPack,
+                name: $name,
+                token: $user->space_github_token,
+                private: (bool) ($info['private'] ?? false),
+            );
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'uuid' => $result['application']->uuid,
+            'domains' => $result['application']->fqdn,
+            'private' => $result['private'],
+            'branch' => $result['branch'],
+            'build_pack' => $result['build_pack'],
+        ], 201);
+    }
+
+    private function github(string $token): PendingRequest
+    {
+        return Http::withToken($token)
+            ->withUserAgent('Space-Hosting')
+            ->withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28'])
+            ->timeout(15);
+    }
+
+    private function notConnected(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'Connect your GitHub account first.',
+            'code' => 'github_not_connected',
+        ], 422);
+    }
+}

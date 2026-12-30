@@ -14,11 +14,11 @@ use App\Enums\ServerRole;
 use App\Events\ServerReachabilityChanged;
 use App\Helpers\SshMultiplexingHelper;
 use App\Helpers\SslHelper;
+use App\Http\Controllers\Api\ServersController;
 use App\Jobs\CheckAndStartSentinelJob;
 use App\Jobs\CheckTraefikVersionForServerJob;
 use App\Jobs\RegenerateSslCertJob;
 use App\Jobs\ServerConnectionCheckJob;
-use App\Livewire\Server\Proxy;
 use App\Notifications\Server\HostKeyChanged;
 use App\Notifications\Server\Reachable;
 use App\Notifications\Server\Unreachable;
@@ -101,7 +101,7 @@ use Symfony\Component\Yaml\Yaml;
  * - No Traefik version detected on the server
  *
  * @see CheckTraefikVersionForServerJob Where this data is populated
- * @see Proxy Where this data is read and displayed
+ * @see ServersController Where this data is read and displayed
  */
 #[OA\Schema(
     description: 'Server model',

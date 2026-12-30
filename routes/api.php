@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ApplicationPreviewsController;
 use App\Http\Controllers\Api\ApplicationsController;
 use App\Http\Controllers\Api\AuditEventsController;
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CloudInitScriptsController;
 use App\Http\Controllers\Api\CloudProviderTokensController;
 use App\Http\Controllers\Api\DatabasesController;
@@ -39,6 +40,8 @@ use App\Http\Controllers\Api\ServiceApplicationsController;
 use App\Http\Controllers\Api\ServiceDatabasesController;
 use App\Http\Controllers\Api\ServicesController;
 use App\Http\Controllers\Api\SharedEnvironmentVariablesController;
+use App\Http\Controllers\Api\SpaceController;
+use App\Http\Controllers\Api\SpaceGithubController;
 use App\Http\Controllers\Api\TagsController;
 use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\VolumeBackupsController;
@@ -72,6 +75,22 @@ Route::group([
 ], function () {
 
     Route::get('/version', [OtherController::class, 'version'])->middleware(['api.ability:read']);
+
+    // Space billing plans and platform admin.
+    Route::get('/plan', [SpaceController::class, 'plan'])->middleware(['api.ability:read']);
+    Route::post('/plan', [SpaceController::class, 'updatePlan'])->middleware(['api.ability:write']);
+    Route::get('/space/profile', [SpaceController::class, 'profile'])->middleware(['api.ability:read']);
+    Route::patch('/space/profile', [SpaceController::class, 'updateProfile'])->middleware(['api.ability:write']);
+    Route::post('/space/profile/password', [SpaceController::class, 'updatePassword'])->middleware(['api.ability:write']);
+    Route::post('/space/assistant', [SpaceController::class, 'assistant'])->middleware(['api.ability:write']);
+    Route::get('/space/github', [SpaceGithubController::class, 'show'])->middleware(['api.ability:read']);
+    Route::post('/space/github/token', [SpaceGithubController::class, 'storeToken'])->middleware(['api.ability:write']);
+    Route::delete('/space/github', [SpaceGithubController::class, 'destroy'])->middleware(['api.ability:write']);
+    Route::get('/space/github/repositories', [SpaceGithubController::class, 'repositories'])->middleware(['api.ability:read']);
+    Route::post('/space/github/deploy', [SpaceGithubController::class, 'deploy'])->middleware(['api.ability:write']);
+    Route::get('/space/github/repositories/{owner}/{repo}', [SpaceGithubController::class, 'repository'])->middleware(['api.ability:read']);
+    Route::get('/admin/overview', [SpaceController::class, 'adminOverview'])->middleware(['api.ability:read']);
+    Route::patch('/admin/users/{id}', [SpaceController::class, 'adminUpdateUser'])->middleware(['api.ability:write']);
     Route::get('/audit-events', [AuditEventsController::class, 'index'])->middleware(['api.ability:read']);
 
     Route::get('/teams', [TeamController::class, 'teams'])->middleware(['api.ability:read']);
@@ -505,6 +524,16 @@ Route::group([
     'prefix' => 'v1',
 ], function () {
     Route::post('/sentinel/push', [SentinelController::class, 'push']);
+});
+
+// Token auth for the Space frontend. These endpoints do not use a session or cookie.
+Route::prefix('v1/auth')->group(function () {
+    Route::get('/config', [AuthController::class, 'config'])->middleware('throttle:60,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:forgot-password');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
+    Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 });
 
 Route::any('/{any}', function () {

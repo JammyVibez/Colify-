@@ -1,0 +1,394 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Application;
+use App\Models\ApplicationDeploymentQueue;
+use App\Models\Project;
+use App\Models\Team;
+use App\Models\User;
+use App\Support\SpaceDeployer;
+use App\Support\SpacePlans;
+use App\Support\SpaceProfile;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+
+/**
+ * Billing plans and platform admin endpoints for the Space frontend.
+ */
+class SpaceController extends Controller
+{
+    public function plan(Request $request): JsonResponse
+    {
+        return response()->json($this->planPayload($request->user()));
+    }
+
+    public function updatePlan(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $data = $request->validate([
+            'plan' => ['required', 'string', Rule::in(SpacePlans::keys())],
+        ]);
+
+        $user = $request->user();
+        $user->forceFill(['space_plan' => $data['plan']])->save();
+
+        return response()->json($this->planPayload($user->fresh()));
+    }
+
+    public function profile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        SpaceProfile::touch($user);
+
+        return response()->json(SpaceProfile::payload($user));
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'bio' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $user->forceFill([
+            'name' => $data['name'],
+            'email' => strtolower($data['email']),
+            'space_bio' => $data['bio'] ?? null,
+        ])->save();
+
+        return response()->json(SpaceProfile::payload($user));
+    }
+
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+        ]);
+
+        $user = $request->user();
+        if (! Hash::check($data['current_password'], $user->password)) {
+            return response()->json([
+                'message' => 'The current password is not correct.',
+                'errors' => ['current_password' => ['The current password is not correct.']],
+            ], 422);
+        }
+
+        $user->forceFill(['password' => Hash::make($data['password'])])->save();
+
+        return response()->json(['message' => 'Password updated.']);
+    }
+
+    public function assistant(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'prompt' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $user = $request->user();
+        $plan = SpacePlans::forUser($user);
+        if (! in_array($plan, ['pro', 'enterprise'], true)) {
+            return response()->json([
+                'message' => 'The Space AI assistant is a Pro feature. Ask the Space team to move you to Pro.',
+                'code' => 'assistant_pro_only',
+            ], 403);
+        }
+
+        $prompt = trim($data['prompt']);
+        $lower = strtolower($prompt);
+        $teamId = (int) (getTeamIdFromToken() ?? $user->actingTeamId() ?? 0);
+
+        if (preg_match('~github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)~i', $prompt, $m)
+            || preg_match('~\b(?:deploy|ship|launch)\s+([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)~i', $prompt, $m)) {
+            $owner = $m[1];
+            $repo = preg_replace('/\.git$/i', '', $m[2]);
+            $branch = 'main';
+            if (preg_match('/\bbranch\s+([A-Za-z0-9_.\/-]+)/i', $prompt, $bm)) {
+                $branch = $bm[1];
+            }
+            $buildPack = 'railpack';
+            if (str_contains($lower, 'dockerfile')) {
+                $buildPack = 'dockerfile';
+            } elseif (str_contains($lower, 'docker compose') || str_contains($lower, 'docker-compose')) {
+                $buildPack = 'dockercompose';
+            } elseif (str_contains($lower, 'static')) {
+                $buildPack = 'static';
+            }
+            $name = strtolower(preg_replace('/[^A-Za-z0-9-]+/', '-', $repo));
+            $name = trim($name, '-') ?: 'app';
+
+            if ($limit = SpacePlans::enforce($user, 'applications')) {
+                return response()->json(['reply' => $limit->getData(true)['message'] ?? 'Your plan application limit is reached.', 'action' => 'limit'], 200);
+            }
+
+            $project = Project::query()
+                ->where('team_id', $teamId)
+                ->where('space_owner_id', $user->id)
+                ->whereRaw('LOWER(name) = ?', [strtolower($repo)])
+                ->first();
+            if (! $project) {
+                $existing = Project::query()->where('team_id', $teamId)->where('space_owner_id', $user->id)->orderBy('id')->first();
+                if ($existing && SpacePlans::enforce($user, 'projects')) {
+                    $project = $existing;
+                } elseif (! $existing && ($limit = SpacePlans::enforce($user, 'projects'))) {
+                    return response()->json(['reply' => $limit->getData(true)['message'] ?? 'Your plan project limit is reached.', 'action' => 'limit'], 200);
+                } else {
+                    $project = Project::query()->create([
+                        'name' => $repo,
+                        'description' => 'Created by Space AI assistant',
+                        'team_id' => $teamId,
+                    ]);
+                }
+            }
+
+            try {
+                $result = SpaceDeployer::createApplication(
+                    user: $user,
+                    project: $project,
+                    owner: $owner,
+                    repo: $repo,
+                    branch: $branch,
+                    buildPack: $buildPack,
+                    name: $name,
+                    token: $user->space_github_token,
+                );
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'reply' => 'I could not create the app: '.$e->getMessage(),
+                    'action' => 'error',
+                ], 200);
+            }
+
+            $application = $result['application'];
+            $deploymentUuid = new_public_id();
+            queue_application_deployment(
+                application: $application,
+                deployment_uuid: $deploymentUuid,
+                no_questions_asked: true,
+                is_api: true,
+            );
+
+            return response()->json([
+                'reply' => 'I created '.$application->name.' from '.$result['full_name'].' and queued the first deploy. You can watch it on the application page.',
+                'action' => 'deploy',
+                'data' => [
+                    'application_uuid' => $application->uuid,
+                    'application_name' => $application->name,
+                    'deployment_uuid' => $deploymentUuid,
+                    'private' => $result['private'],
+                ],
+            ]);
+        }
+
+        if (preg_match('/\b(?:deploy|redeploy|ship)\s+(.+)$/i', $prompt, $m) && ! str_contains($m[1], '/')) {
+            $appName = trim($m[1], " \t\n\r\0\x0B'\"");
+            $application = Application::ownedByCurrentTeamAPI($teamId)
+                ->whereRaw('LOWER(name) = ?', [strtolower($appName)])
+                ->first();
+            if (! $application) {
+                return response()->json([
+                    'reply' => 'I could not find an app named "'.$appName.'" in your workspace.',
+                    'action' => 'not_found',
+                ], 200);
+            }
+            $this->authorize('deploy', $application);
+            $deploymentUuid = new_public_id();
+            queue_application_deployment(
+                application: $application,
+                deployment_uuid: $deploymentUuid,
+                no_questions_asked: true,
+                is_api: true,
+            );
+
+            return response()->json([
+                'reply' => 'I queued a new deploy for '.$application->name.'.',
+                'action' => 'deploy',
+                'data' => [
+                    'application_uuid' => $application->uuid,
+                    'application_name' => $application->name,
+                    'deployment_uuid' => $deploymentUuid,
+                ],
+            ]);
+        }
+
+        if (str_contains($lower, 'app') || str_contains($lower, 'status') || str_contains($lower, 'list') || str_contains($lower, 'show')) {
+            $applications = Application::ownedByCurrentTeamAPI($teamId)->get();
+            if ($applications->isEmpty()) {
+                return response()->json([
+                    'reply' => 'You have no applications yet. Give me a GitHub repository and I will deploy it.',
+                    'action' => 'list',
+                    'data' => ['applications' => []],
+                ]);
+            }
+            $lines = $applications->map(fn (Application $app) => $app->name.' — '.($app->status ?: 'queued'))->implode("\n");
+
+            return response()->json([
+                'reply' => "Your applications:\n".$lines,
+                'action' => 'list',
+                'data' => [
+                    'applications' => $applications->map(fn (Application $app) => [
+                        'uuid' => $app->uuid,
+                        'name' => $app->name,
+                        'status' => $app->status,
+                    ])->values(),
+                ],
+            ]);
+        }
+
+        return response()->json([
+            'reply' => 'I can deploy a GitHub repository, redeploy an existing app, and list your apps. Try: deploy github.com/owner/repo, deploy my-app, or show my apps.',
+            'action' => 'help',
+        ]);
+    }
+
+    public function adminOverview(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $applicationsByOwner = DB::table('applications')
+            ->selectRaw('space_owner_id, count(*) as total')
+            ->whereNotNull('space_owner_id')
+            ->groupBy('space_owner_id')
+            ->pluck('total', 'space_owner_id');
+
+        $projectsByOwner = DB::table('projects')
+            ->selectRaw('space_owner_id, count(*) as total')
+            ->whereNotNull('space_owner_id')
+            ->groupBy('space_owner_id')
+            ->pluck('total', 'space_owner_id');
+
+        $users = User::query()
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn (User $user) => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'plan' => SpacePlans::forUser($user),
+                'suspended' => filled($user->space_suspended_at),
+                'suspended_at' => $user->space_suspended_at?->toIso8601String(),
+                'is_admin' => $user->canAccessSystemResources(),
+                'applications' => (int) ($applicationsByOwner[$user->id] ?? 0),
+                'projects' => (int) ($projectsByOwner[$user->id] ?? 0),
+                'created_at' => $user->created_at?->toIso8601String(),
+            ])
+            ->values();
+
+        $ownerEmails = User::query()->pluck('email', 'id');
+
+        $applications = Application::query()
+            ->with('environment.project')
+            ->latest()
+            ->limit(50)
+            ->get()
+            ->map(fn (Application $application) => [
+                'uuid' => $application->uuid,
+                'name' => $application->name,
+                'status' => $application->status,
+                'fqdn' => $application->fqdn,
+                'project' => $application->environment?->project?->name,
+                'owner' => $ownerEmails[$application->space_owner_id] ?? null,
+                'space_owner_id' => $application->space_owner_id,
+                'created_at' => $application->created_at?->toIso8601String(),
+            ])
+            ->values();
+
+        $applicationNames = Application::query()->pluck('name', 'id');
+
+        $deployments = ApplicationDeploymentQueue::query()
+            ->orderByDesc('created_at')
+            ->limit(25)
+            ->get()
+            ->map(fn (ApplicationDeploymentQueue $deployment) => [
+                'uuid' => $deployment->uuid,
+                'application_id' => $deployment->application_id,
+                'application_name' => $deployment->application_name ?: ($applicationNames[$deployment->application_id] ?? null),
+                'status' => $deployment->status,
+                'commit' => $deployment->commit,
+                'created_at' => $deployment->created_at?->toIso8601String(),
+                'finished_at' => $deployment->finished_at?->toIso8601String(),
+            ])
+            ->values();
+
+        return response()->json([
+            'totals' => [
+                'users' => User::query()->count(),
+                'suspended' => User::query()->whereNotNull('space_suspended_at')->count(),
+                'applications' => Application::query()->count(),
+                'projects' => Project::query()->count(),
+                'teams' => Team::query()->count(),
+                'deployments' => ApplicationDeploymentQueue::query()->count(),
+                'failed_deployments' => ApplicationDeploymentQueue::query()->where('status', 'failed')->count(),
+            ],
+            'users' => $users,
+            'applications' => $applications,
+            'deployments' => $deployments,
+        ]);
+    }
+
+    public function adminUpdateUser(Request $request, int $id): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $data = $request->validate([
+            'plan' => ['sometimes', 'nullable', 'string', Rule::in(SpacePlans::keys())],
+            'suspended' => ['sometimes', 'boolean'],
+        ]);
+
+        $target = User::query()->findOrFail($id);
+        if ($target->id === 0) {
+            return response()->json(['message' => 'The platform owner account cannot be changed here.'], 422);
+        }
+
+        if (array_key_exists('plan', $data) && $data['plan'] !== null) {
+            $target->space_plan = $data['plan'];
+        }
+        if (array_key_exists('suspended', $data)) {
+            $target->space_suspended_at = $data['suspended'] ? now() : null;
+        }
+        $target->save();
+
+        return response()->json([
+            'id' => $target->id,
+            'plan' => SpacePlans::forUser($target),
+            'suspended' => filled($target->space_suspended_at),
+        ]);
+    }
+
+    private function authorizeAdmin(Request $request): void
+    {
+        if (! $request->user()?->canAccessSystemResources()) {
+            abort(403, 'Only the platform admin can use this endpoint.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function planPayload(User $user): array
+    {
+        $plan = SpacePlans::forUser($user);
+
+        return [
+            'plan' => $plan,
+            'is_admin' => $user->canAccessSystemResources(),
+            'limits' => SpacePlans::limits($plan),
+            'usage' => SpacePlans::usage($user),
+            'plans' => collect(SpacePlans::PLANS)
+                ->map(fn (array $definition, string $key) => [
+                    'id' => $key,
+                    ...$definition,
+                ])
+                ->values(),
+        ];
+    }
+}

@@ -73,7 +73,6 @@ use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Signer\Hmac\Sha256;
 use Lcobucci\JWT\Signer\Key\InMemory;
 use Lcobucci\JWT\Token\Builder;
-use Livewire\Component;
 use Nubs\RandomNameGenerator\All;
 use Nubs\RandomNameGenerator\Alliteration;
 use phpseclib3\Crypt\EC;
@@ -713,7 +712,7 @@ function userErrorMessage(Throwable $error): string
     return $error->getMessage();
 }
 
-function handleError(?Throwable $error = null, ?Component $livewire = null, ?string $customErrorMessage = null)
+function handleError(?Throwable $error = null, ?object $livewire = null, ?string $customErrorMessage = null)
 {
     if ($error instanceof TooManyRequestsException) {
         if (isset($livewire)) {
@@ -4939,97 +4938,6 @@ function instanceSettings()
     return InstanceSettings::get();
 }
 
-function wireNavigate(): string
-{
-    try {
-        $settings = instanceSettings();
-
-        // Return wire:navigate for SPA navigation with prefetching, or empty string if disabled
-        return ($settings->is_wire_navigate_enabled ?? true) ? 'wire:navigate' : '';
-    } catch (Exception $e) {
-        return 'wire:navigate';
-    }
-}
-
-/**
- * Registers a resource menu that the main sidebar and the mobile drawer show in place of their main menu
- * (see components/navbar.blade.php). The menu teleports itself into #main-nav-context-{depth}.
- * Back on a menu shows the menu one depth lower, and Back at depth 0 shows the main menu.
- * The main menu then shows a row (labelled with $name) that opens the deepest resource menu again.
- */
-function registerMainNavContext(int $depth, string $label, string $backTitle, ?string $name = null): void
-{
-    $levels = request()->attributes->get('mainNavContext', []);
-    $levels[$depth] = ['label' => $label, 'backTitle' => $backTitle, 'name' => $name];
-    ksort($levels);
-
-    request()->attributes->set('mainNavContext', $levels);
-}
-
-/**
- * Flattens a grouped settings sidebar into the items that the command palette
- * shows for the current page: every page, its child pages, and its in-page sections.
- *
- * @param  iterable<string, iterable<array{label: string, route: string, navigate?: bool, visible?: bool, children?: array<int, array{label: string, route: string, navigate?: bool, visible?: bool}>}>>  $groupedItems
- * @param  array<string, string>  $routeParameters
- * @param  array<string, array<int, array{id: string, label: string}>>  $pageSections  In-page sections keyed by page route
- * @return array<int, array{label: string, breadcrumb: string, search_text: string, href: string, navigate: bool}>
- */
-function settingsSearchItems(iterable $groupedItems, array $routeParameters, array $pageSections = []): array
-{
-    $spaNavigation = wireNavigate() !== '';
-    $items = [];
-    $add = function (string $label, string $breadcrumb, string $href, bool $navigate) use (&$items, $spaNavigation): void {
-        $items[] = [
-            'label' => $label,
-            'breadcrumb' => $breadcrumb,
-            'search_text' => $label.' '.$breadcrumb,
-            'href' => $href,
-            'navigate' => $navigate && $spaNavigation,
-        ];
-    };
-
-    foreach ($groupedItems as $groupLabel => $groupItems) {
-        foreach ($groupItems as $item) {
-            if ($item['disabled'] ?? false) {
-                continue;
-            }
-
-            $href = route($item['route'], $routeParameters);
-            $add($item['label'], $groupLabel, $href, $item['navigate'] ?? true);
-
-            foreach ($item['children'] ?? [] as $child) {
-                if ($child['visible'] ?? true) {
-                    $add($child['label'], $groupLabel.' · '.$item['label'], route($child['route'], $routeParameters), $child['navigate'] ?? true);
-                }
-            }
-
-            foreach ($pageSections[$item['route']] ?? [] as $section) {
-                $add($section['label'], $groupLabel.' · '.$item['label'], $href.'#'.$section['id'], true);
-            }
-        }
-    }
-
-    return $items;
-}
-
-/**
- * Redirect to a named route with SPA navigation support.
- * Automatically uses wire:navigate when is_wire_navigate_enabled is true.
- */
-function redirectRoute(Component $component, string $name, array $parameters = []): mixed
-{
-    $navigate = true;
-
-    try {
-        $navigate = instanceSettings()->is_wire_navigate_enabled ?? true;
-    } catch (Exception $e) {
-        $navigate = true;
-    }
-
-    return $component->redirectRoute($name, $parameters, navigate: $navigate);
-}
-
 function coolifyRegistryUrl(): string
 {
     try {
@@ -5759,11 +5667,11 @@ function hasRecentPasswordConfirmation(): bool
  * Skips verification in the cases listed in shouldSkipPasswordConfirmation().
  *
  * @param  mixed  $password  The password to verify (may be array if skipped by frontend)
- * @param  Component|null  $component  Optional Livewire component to add errors to
+ * @param  object|null  $component  Optional Livewire component to add errors to
  * @param  bool  $honorTwoStepSetting  See shouldSkipPasswordConfirmation()
  * @return bool True if verification passed (or skipped), false if password is incorrect
  */
-function verifyPasswordConfirmation(mixed $password, ?Component $component = null, bool $honorTwoStepSetting = true): bool
+function verifyPasswordConfirmation(mixed $password, ?object $component = null, bool $honorTwoStepSetting = true): bool
 {
     // Skip if password confirmation should be skipped
     if (shouldSkipPasswordConfirmation($honorTwoStepSetting)) {
@@ -6982,4 +6890,18 @@ function gitUrlWithoutCredentials(?string $url): ?string
     }
 
     return $matches[1].substr($url, strlen($matches[0]));
+}
+
+/**
+ * Builds a URL on the Space frontend from the configured SPACE_URL.
+ */
+function space_url(string $path = ''): string
+{
+    $base = rtrim((string) config('space.url'), '/');
+
+    if ($path === '') {
+        return $base;
+    }
+
+    return $base.'/'.ltrim($path, '/');
 }

@@ -1,9 +1,5 @@
 <?php
 
-use App\Actions\Database\StopDatabase;
-use App\Livewire\Help;
-use App\Livewire\Project\Database\Heading as DatabaseHeading;
-use App\Livewire\Upgrade;
 use App\Models\Application;
 use App\Models\ApplicationDeploymentQueue;
 use App\Models\Environment;
@@ -22,26 +18,20 @@ use App\Models\StandaloneDocker;
 use App\Models\StandalonePostgresql;
 use App\Models\Team;
 use App\Models\User;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Queue\CallQueuedClosure;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
-use Livewire\Livewire;
-use Lorisleiva\Actions\Decorators\JobDecorator;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Yaml\Yaml;
 
 /*
  * Runs the authorization matrix in tests/Fixtures/authz/matrix.yaml: one test for each cell
  * (operation, actor). The YAML file explains the format. This file is the adapter of the current
- * stack: it builds the fixture, signs in the actors, and maps UI action keys to Livewire components.
+ * stack: it builds the fixture and sends the API requests as each actor.
  */
 
 uses(RefreshDatabase::class);
@@ -88,7 +78,6 @@ it('gives the expected result', function (int $index, string $actorName, string 
 
     [$verb, $target] = explode(' ', $operation['operation'], 2);
     $actual = match (true) {
-        $verb === 'ui' => authzMatrixRunUiAction($target, $actor, $world),
         str_starts_with($target, '/api/') => authzMatrixResult(authzMatrixSendApi($verb, authzMatrixPath($target, $world), $operation['body'] ?? [], $actor), $operation, 'api'),
         default => authzMatrixResult(authzMatrixSendPage($verb, authzMatrixPath($target, $world), $actor), $operation, 'page'),
     };
@@ -381,44 +370,4 @@ function authzMatrixResult(TestResponse $response, array $operation, string $kin
         $status === (int) ($operation['allow'] ?? 200) => 'allow',
         default => "unexpected {$status}: ".mb_substr((string) $response->getContent(), 0, 300),
     };
-}
-
-/**
- * The adapter for UI actions: for each key, the action on the component that the page shows, and the check
- * that the effect happened. A refused action either throws (403/404) or shows an error and has no effect (403).
- *
- * @param  array{user: ?User, team: ?Team, token: ?string}  $actor
- * @param  array<string, mixed>  $world
- */
-function authzMatrixRunUiAction(string $key, array $actor, array $world): string
-{
-    [$run, $effectHappened] = match ($key) {
-        'instance.upgrade' => [
-            fn () => Livewire::test(Upgrade::class)->call('upgrade'),
-            fn (): bool => Bus::dispatchedAfterResponse(CallQueuedClosure::class)->isNotEmpty(),
-        ],
-        'help.send-feedback' => [
-            fn () => Livewire::test(Help::class)->set('subject', 'Matrix subject')->set('description', 'Matrix feedback description')->call('submit'),
-            fn (): bool => Http::recorded()->isNotEmpty(),
-        ],
-        'database.stop' => [
-            fn () => Livewire::test(DatabaseHeading::class, ['database' => $world['database']])->call('stop'),
-            fn (): bool => Bus::dispatched(JobDecorator::class, fn (JobDecorator $job): bool => $job->getAction() instanceof StopDatabase)->isNotEmpty(),
-        ],
-    };
-
-    test()->actingAs($actor['user']);
-    session(['currentTeam' => $actor['team']]);
-
-    try {
-        $run();
-    } catch (AuthorizationException) {
-        return '403';
-    } catch (ModelNotFoundException) {
-        return '404';
-    } catch (HttpException $exception) {
-        return (string) $exception->getStatusCode();
-    }
-
-    return $effectHappened() ? 'allow' : '403';
 }

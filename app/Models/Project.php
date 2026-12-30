@@ -27,6 +27,7 @@ class Project extends BaseModel
     use HasSafeStringAttribute;
 
     protected $fillable = [
+        'space_owner_id',
         'name',
         'description',
         'team_id',
@@ -63,6 +64,11 @@ class Project extends BaseModel
 
     protected static function booted()
     {
+        static::creating(function (Project $project) {
+            if (empty($project->space_owner_id) && auth()->check()) {
+                $project->space_owner_id = auth()->id();
+            }
+        });
         static::created(function ($project) {
             ProjectSetting::create([
                 'project_id' => $project->id,

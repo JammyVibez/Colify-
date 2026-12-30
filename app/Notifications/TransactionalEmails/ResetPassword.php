@@ -70,12 +70,11 @@ class ResetPassword extends Notification
             return call_user_func(static::$createUrlCallback, $notifiable, $this->token);
         }
 
-        $path = route('password.reset', [
+        $spaceUrl = rtrim((string) config('space.url'), '/');
+
+        return $spaceUrl.'/reset-password?'.http_build_query([
             'token' => $this->token,
             'email' => $notifiable->getEmailForPasswordReset(),
-        ], false);
-
-        // Use server-side config (FQDN / public IP) instead of request host
-        return rtrim(base_url(), '/').$path;
+        ]);
     }
 }

@@ -39,12 +39,5 @@ export default defineConfig({
         { name: 'setup', testDir: './setup', testMatch: /\.setup\.ts$/, teardown: 'cleanup', use: { ...devices['Desktop Chrome'] } },
         { name: 'cleanup', testDir: './setup', testMatch: /\.teardown\.ts$/ },
         { name: 'api', testDir: './api', testMatch: /\.spec\.ts$/, dependencies: ['setup'] },
-        {
-            name: 'ui',
-            testDir: './ui',
-            testMatch: /\.spec\.ts$/,
-            dependencies: ['setup'],
-            use: { ...devices['Desktop Chrome'], storageState: authFile('owner.json') },
-        },
     ],
 });

@@ -21,6 +21,10 @@ class ApiAllowed
             return response()->json(['success' => false, 'message' => 'API is disabled.'], 403);
         }
 
+        if (filled($request->user()?->space_suspended_at)) {
+            return response()->json(['success' => false, 'message' => 'This account is suspended. Contact support to restore it.'], 403);
+        }
+
         return app(ApiIpAllowed::class)->handle($request, $next);
     }
 }

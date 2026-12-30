@@ -101,13 +101,6 @@ RUN set -eux; \
 RUN composer install --no-interaction --prefer-dist --no-progress \
     && php artisan --version
 
-# Playwright's npm package is installed from the lockfile. Browser binaries
-# are skipped: the audit target is the PHP/Laravel app, and the network is
-# gone after this build. PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD is set above.
-RUN npm ci \
-    && npm run build \
-    && { test -f public/build/manifest.json || test -f public/build/.vite/manifest.json; }
-
 # Cheap Laravel boots against sqlite :memory: (see phpunit.xml). A failing
 # test must not abort the image build.
 RUN php artisan test --compact \

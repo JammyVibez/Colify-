@@ -8,7 +8,6 @@ use App\Jobs\CheckHelperImageJob;
 use App\Jobs\CheckMissingDatabaseBackupsJob;
 use App\Jobs\CheckMissingVolumeBackupsJob;
 use App\Jobs\CleanupInstanceStuffsJob;
-use App\Jobs\CleanupLivewireTemporaryUploads;
 use App\Jobs\CleanupOrphanedPreviewContainersJob;
 use App\Jobs\CleanupStaleMultiplexedConnections;
 use App\Jobs\CleanupUnusedSshKeys;
@@ -54,10 +53,6 @@ class Kernel extends ConsoleKernel
         $this->scheduleInstance->call(fn () => app(CleanupUnusedSshKeys::class)->handle())
             ->name('cleanup:ssh-keys')
             ->hourly();
-
-        $this->scheduleInstance->call(fn () => app(CleanupLivewireTemporaryUploads::class)->handle())
-            ->name('cleanup:livewire-tmp')
-            ->everyFifteenMinutes();
 
         $this->scheduleInstance->call(fn () => app(CleanupStaleMultiplexedConnections::class)->handle())
             ->name('cleanup:ssh-mux')

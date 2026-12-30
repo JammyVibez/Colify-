@@ -63,6 +63,11 @@ class User extends Authenticatable implements PasskeyUser, SendsEmail
         'avatar_path',
         'avatar_storage_type',
         'avatar_s3_storage_id',
+        'space_bio',
+        'space_xp',
+        'space_streak',
+        'space_last_active_date',
+        'space_ai_provider',
     ];
 
     protected $hidden = [
@@ -72,6 +77,7 @@ class User extends Authenticatable implements PasskeyUser, SendsEmail
         'two_factor_secret',
         'created_before_oauth_identities',
         'created_by_invitation',
+        'space_github_token',
     ];
 
     protected $casts = [
@@ -83,6 +89,11 @@ class User extends Authenticatable implements PasskeyUser, SendsEmail
         'force_password_reset' => 'boolean',
         'show_boarding' => 'boolean',
         'email_change_code_expires_at' => 'datetime',
+        'space_github_token' => 'encrypted',
+        'space_xp' => 'integer',
+        'space_streak' => 'integer',
+        'space_last_active_date' => 'date',
+        'space_suspended_at' => 'datetime',
     ];
 
     /**
