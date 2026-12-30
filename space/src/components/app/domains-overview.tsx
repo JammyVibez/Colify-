@@ -52,7 +52,15 @@ export function DomainsOverviewView({ initial }: Props) {
     if (checking) return;
     setChecking(true);
     try {
-      const res = await fetch("/api/coolify/space/domains?verify=1", { cache: "no-store" });
+      await Promise.allSettled(
+        data.applications.map((application) =>
+          fetch(
+            `/api/coolify/space/applications/${encodeURIComponent(application.application.uuid)}/domains/verify`,
+            { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+          ),
+        ),
+      );
+      const res = await fetch("/api/coolify/space/domains", { cache: "no-store" });
       const body = (await res.json()) as DomainsOverview & { message?: string; error?: string };
       if (!res.ok) throw new Error(body.message || body.error || "Could not check domains.");
       setData(body);
