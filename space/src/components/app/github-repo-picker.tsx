@@ -361,14 +361,27 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
             </Button>
           </div>
 
-          <div className="max-h-56 overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border border-border bg-card">
-            {loadingRepos && (
-              <p className="px-3 py-4 text-center text-[12px] text-muted-foreground">Loading repositories...</p>
-            )}
-            {!loadingRepos && filtered.length === 0 && (
-              <p className="px-3 py-4 text-center text-[12px] text-muted-foreground">No repositories found.</p>
-            )}
-            {!loadingRepos &&
+          <div
+            className="h-56 overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border border-border bg-card"
+            aria-busy={loadingRepos}
+          >
+            {loadingRepos ? (
+              <div className="divide-y divide-border" aria-label="Loading repositories">
+                {Array.from({ length: 5 }).map((_, index) => (
+                  <div key={index} className="flex items-center gap-2 px-3 py-2.5">
+                    <span className="size-3.5 shrink-0 animate-pulse rounded bg-surface-3" />
+                    <span className="min-w-0 flex-1 space-y-1.5">
+                      <span className="block h-2.5 w-2/3 animate-pulse rounded bg-surface-3" />
+                      <span className="block h-2 w-1/2 animate-pulse rounded bg-surface-3" />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <p className="flex h-full items-center justify-center px-3 text-center text-[12px] text-muted-foreground">
+                No repositories found.
+              </p>
+            ) : (
               filtered.map((repo) => {
                 const active = selected?.full_name === repo.full_name;
                 return (
@@ -404,7 +417,8 @@ export function GithubRepoPicker({ onSelect, disabled }: Props) {
                     )}
                   </button>
                 );
-              })}
+              })
+            )}
           </div>
 
           {selected && (
