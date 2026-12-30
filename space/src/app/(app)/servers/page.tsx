@@ -65,14 +65,18 @@ export default async function ServersPage() {
                     <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                       IP address
                     </p>
-                    <p className="mt-0.5 truncate font-mono text-foreground/85">{server.ip || "—"}</p>
+                    <p className="mt-0.5 truncate font-mono text-foreground/85">
+                      {server.ip || "Managed by Space"}
+                    </p>
                   </div>
                   <div className="rounded-xl border border-border bg-surface-1 px-3 py-2">
                     <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                       SSH
                     </p>
                     <p className="mt-0.5 truncate font-mono text-foreground/85">
-                      {server.user || "root"}@{server.ip || "—"}:{server.port || 22}
+                      {server.user && server.ip
+                        ? `${server.user}@${server.ip}:${server.port || 22}`
+                        : "No direct SSH"}
                     </p>
                   </div>
                 </div>

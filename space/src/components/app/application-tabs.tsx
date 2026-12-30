@@ -156,16 +156,17 @@ export function ApplicationTabs({
               </div>
               <div className="flex items-start justify-between gap-4 border-b border-border/60 pb-3.5">
                 <dt className="text-muted-foreground">Domain</dt>
-                <dd className="font-mono text-[11.5px]">
+                <dd className="min-w-0 max-w-[62%] text-right font-mono text-[11.5px]">
                   {domain ? (
                     <a
                       href={application.fqdn?.startsWith("http") ? application.fqdn : `https://${domain}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-foreground/80 hover:underline"
+                      title={domain}
+                      className="inline-flex max-w-full min-w-0 items-center gap-1 text-foreground/80 hover:underline"
                     >
-                      {domain}
-                      <ExternalLink className="size-3" />
+                      <span className="truncate">{domain}</span>
+                      <ExternalLink className="size-3 shrink-0" />
                     </a>
                   ) : (
                     "Not set"

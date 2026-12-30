@@ -78,10 +78,11 @@ export default async function ApplicationDetailPage({
                   href={application.fqdn?.startsWith("http") ? application.fqdn : `https://${domain}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-mono text-foreground/80 hover:underline"
+                  title={domain}
+                  className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-mono text-foreground/80 hover:underline"
                 >
-                  {domain}
-                  <ExternalLink className="size-3" />
+                  <span className="truncate">{domain}</span>
+                  <ExternalLink className="size-3 shrink-0" />
                 </a>
               )}
               {application.git_repository && (

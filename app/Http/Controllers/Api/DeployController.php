@@ -93,6 +93,8 @@ class DeployController extends Controller
         }
         $deployments_per_server = $query->get()->sortBy('id');
         $deployments_per_server = $deployments_per_server->map(function ($deployment) {
+            $deployment->application_uuid = $deployment->application?->uuid;
+
             return $this->removeSensitiveData($deployment);
         });
 
@@ -155,6 +157,7 @@ class DeployController extends Controller
         if (! $application || data_get($application->team(), 'id') !== (int) $teamId) {
             return response()->json(['message' => 'Deployment not found.'], 404);
         }
+        $deployment->application_uuid = $application->uuid;
 
         return response()->json($this->removeSensitiveData($deployment));
     }
@@ -801,6 +804,9 @@ class DeployController extends Controller
         if (canReadResourceSecretsFromApi($application)) {
             $deployments['deployments']->each->makeVisible(['logs']);
         }
+        $deployments['deployments']->each(function (ApplicationDeploymentQueue $deployment) use ($application) {
+            $deployment->application_uuid = $application->uuid;
+        });
 
         return response()->json($deployments);
     }

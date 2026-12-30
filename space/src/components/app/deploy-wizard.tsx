@@ -469,7 +469,14 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
                         <button
                           key={pack.id}
                           type="button"
-                          onClick={() => setBuildPack(pack.id)}
+                          onClick={() => {
+                            setBuildPack(pack.id);
+                            if (pack.id === "static") {
+                              setPortsExposes("80");
+                            } else if (portsExposes === "80") {
+                              setPortsExposes("");
+                            }
+                          }}
                           className={cn(
                             "relative flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all",
                             active

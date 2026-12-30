@@ -307,3 +307,29 @@ describe('GET /api/v1/deployments', function () {
         expect(collect($response->json())->pluck('deployment_uuid')->all())->toBe(['own-deployment-uuid']);
     });
 });
+
+describe('deployment application uuid', function () {
+    test('returns the application uuid on deployment endpoints', function () {
+        ApplicationDeploymentQueue::create([
+            'deployment_uuid' => 'application-uuid-deployment',
+            'application_id' => $this->application->id,
+            'server_id' => $this->server->id,
+            'status' => ApplicationDeploymentStatus::IN_PROGRESS->value,
+        ]);
+
+        $this->withHeaders(['Authorization' => 'Bearer '.$this->bearerToken])
+            ->getJson('/api/v1/deployments')
+            ->assertSuccessful()
+            ->assertJsonFragment(['application_uuid' => $this->application->uuid]);
+
+        $this->withHeaders(['Authorization' => 'Bearer '.$this->bearerToken])
+            ->getJson("/api/v1/deployments/applications/{$this->application->uuid}")
+            ->assertSuccessful()
+            ->assertJsonPath('deployments.0.application_uuid', $this->application->uuid);
+
+        $this->withHeaders(['Authorization' => 'Bearer '.$this->bearerToken])
+            ->getJson('/api/v1/deployments/application-uuid-deployment')
+            ->assertSuccessful()
+            ->assertJsonPath('application_uuid', $this->application->uuid);
+    });
+});

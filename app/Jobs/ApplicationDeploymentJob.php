@@ -5566,9 +5566,7 @@ COPY ./nginx.conf /etc/nginx/conf.d/default.conf
             $this->application->custom_labels = base64_encode($labels->implode("\n"));
             $this->application->save();
         } else {
-            if ($this->application->settings->is_container_label_readonly_enabled) {
-                $labels = collect(generateLabelsApplication($this->application, $this->preview));
-            }
+            $labels = collect(generateLabelsApplication($this->application, $this->preview));
         }
         if ($this->pull_request_id !== 0) {
             $labels = collect(generateLabelsApplication($this->application, $this->preview))

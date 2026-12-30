@@ -41,10 +41,11 @@ export default async function ServerDetailPage({
 
   const online = server.is_reachable !== false && resourceState(server.status) !== "stopped";
   const settings = (server.settings ?? {}) as Record<string, unknown>;
+  const hasDirectSsh = Boolean(server.user && server.ip);
   const facts = [
-    { label: "IP address", value: server.ip || "—", icon: Globe2 },
-    { label: "SSH user", value: `${server.user || "root"}@${server.ip || "—"}`, icon: Cpu },
-    { label: "Port", value: String(server.port || 22), icon: HardDrive },
+    { label: "IP address", value: server.ip || "Managed by Space", icon: Globe2 },
+    { label: "SSH user", value: hasDirectSsh ? `${server.user}@${server.ip}` : "No direct SSH", icon: Cpu },
+    { label: "Port", value: hasDirectSsh ? String(server.port || 22) : "Managed", icon: HardDrive },
     { label: "Status", value: online ? "Reachable" : "Unreachable", icon: ServerIcon },
   ];
 

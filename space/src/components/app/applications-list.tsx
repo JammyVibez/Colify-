@@ -139,7 +139,7 @@ export function ApplicationsList({ apps }: { apps: Application[] }) {
                   <div className="relative mt-4 min-w-0">
                     <Link
                       href={`/applications/${app.uuid}`}
-                      className="text-[16px] font-semibold tracking-tight transition-colors hover:text-foreground"
+                      className="line-clamp-2 break-words text-[16px] font-semibold tracking-tight transition-colors hover:text-foreground"
                     >
                       {app.name}
                     </Link>

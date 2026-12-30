@@ -68,7 +68,12 @@ final class SpaceDeployer
         $application->git_repository = $fullName;
         $application->git_branch = $branch ?: 'main';
         $application->build_pack = $buildPack ?: 'railpack';
-        $application->ports_exposes = (string) ($settings['ports_exposes'] ?? ($application->build_pack === 'dockercompose' ? '80' : '3000'));
+        $defaultPort = match ($application->build_pack) {
+            'static' => '80',
+            'dockercompose' => '80',
+            default => '3000',
+        };
+        $application->ports_exposes = (string) ($settings['ports_exposes'] ?? $defaultPort);
         $application->environment_id = $environment->id;
         $application->destination_id = $destination->id;
         $application->destination_type = $destination->getMorphClass();
@@ -114,7 +119,7 @@ final class SpaceDeployer
         $application->save();
 
         if (blank($application->fqdn)) {
-            $application->fqdn = generateUrl(server: $server, random: $application->uuid);
+            $application->fqdn = generateApplicationUrl(server: $server, application: $application);
             $application->save();
         }
 

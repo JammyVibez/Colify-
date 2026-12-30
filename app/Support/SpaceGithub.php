@@ -168,15 +168,24 @@ final class SpaceGithub
             $packageManager,
         );
 
+        $hasStartScript = is_array($package['scripts'] ?? null) && filled($package['scripts']['start'] ?? null);
+        $hasStaticFramework = in_array($framework, ['unknown', 'static'], true);
+        $staticSiteWithPackage = $hasIndex && ! $hasStartScript && $hasStaticFramework;
+
         $buildPack = match (true) {
             $hasDockerfile => 'dockerfile',
             $hasCompose => 'dockercompose',
             $hasIndex && ! in_array('package.json', $names, true) && ! $composer => 'static',
+            $staticSiteWithPackage => 'static',
             default => 'railpack',
         };
 
         if ($buildPack === 'static') {
             $port = 80;
+            $install = null;
+            $build = null;
+            $start = null;
+            $label = 'Static site';
         }
 
         $nodeVersion = null;

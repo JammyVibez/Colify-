@@ -47,6 +47,21 @@ function TemplateLogo({ template, className }: { template: ServiceTemplate; clas
   );
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  ai: "AI",
+  api: "API",
+  ci: "CI",
+  cms: "CMS",
+  lms: "LMS",
+  mcp: "MCP",
+  rss: "RSS",
+  vpn: "VPN",
+};
+
+function categoryLabel(id: string): string {
+  return CATEGORY_LABELS[id.toLowerCase()] ?? humanize(id);
+}
+
 export function ServicesCatalog({
   services,
   catalog,
@@ -73,6 +88,14 @@ export function ServicesCatalog({
   const request = React.useRef(0);
 
   const environments = projects.find((project) => project.uuid === projectUuid)?.environments ?? [];
+
+  const visibleCategories = React.useMemo(
+    () =>
+      [...categories]
+        .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id))
+        .slice(0, 12),
+    [categories],
+  );
 
   React.useEffect(() => {
     const handle = window.setTimeout(async () => {
@@ -207,20 +230,20 @@ export function ServicesCatalog({
           </div>
         </div>
 
-        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          {[{ id: "all", count: total }, ...categories].map((entry) => (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {[{ id: "all", count: total }, ...visibleCategories].map((entry) => (
             <button
               key={entry.id}
               type="button"
               onClick={() => setCategory(entry.id)}
               className={cn(
-                "shrink-0 rounded-full border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors",
+                "rounded-full border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors",
                 category === entry.id
                   ? "border-foreground bg-foreground text-background"
                   : "border-border bg-surface-1 text-muted-foreground hover:text-foreground",
               )}
             >
-              {humanize(entry.id)} <span className="opacity-60">{entry.count}</span>
+              {categoryLabel(entry.id)} <span className="opacity-60">{entry.count}</span>
             </button>
           ))}
         </div>

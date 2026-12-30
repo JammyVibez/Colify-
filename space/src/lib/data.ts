@@ -26,12 +26,16 @@ import type {
 
 export type LoadResult<T> = T & { ok: boolean; error: string | null };
 
-function normalizeDeployment(raw: Record<string, unknown>, fallbackName?: string): DeploymentRecord {
+function normalizeDeployment(
+  raw: Record<string, unknown>,
+  fallbackName?: string,
+  fallbackApplicationUuid?: string | null,
+): DeploymentRecord {
   const uuid = String(raw.uuid ?? raw.deployment_uuid ?? "");
   return {
     ...raw,
     uuid,
-    application_uuid: (raw.application_uuid as string | null) ?? (raw.application_id as string | null) ?? null,
+    application_uuid: (raw.application_uuid as string | null) ?? fallbackApplicationUuid ?? null,
     application_name: (raw.application_name as string | null) ?? fallbackName ?? null,
     deployment_uuid: (raw.deployment_uuid as string | null) ?? uuid,
     commit: (raw.commit as string | null) ?? null,
@@ -43,7 +47,11 @@ function normalizeDeployment(raw: Record<string, unknown>, fallbackName?: string
   };
 }
 
-function extractDeployments(payload: unknown, appName?: string): DeploymentRecord[] {
+function extractDeployments(
+  payload: unknown,
+  appName?: string,
+  appUuid?: string | null,
+): DeploymentRecord[] {
   const list = Array.isArray(payload)
     ? payload
     : payload && typeof payload === "object" && Array.isArray((payload as { deployments?: unknown }).deployments)
@@ -51,7 +59,7 @@ function extractDeployments(payload: unknown, appName?: string): DeploymentRecor
       : [];
   return list
     .filter((item) => item && typeof item === "object")
-    .map((item) => normalizeDeployment(item as Record<string, unknown>, appName));
+    .map((item) => normalizeDeployment(item as Record<string, unknown>, appName, appUuid));
 }
 
 export async function getDashboardData(): Promise<LoadResult<DashboardData>> {
@@ -74,7 +82,7 @@ export async function getDashboardData(): Promise<LoadResult<DashboardData>> {
         const res = await apiGet<unknown>(
           `/deployments/applications/${encodeURIComponent(app.uuid)}?take=10`,
         );
-        return extractDeployments(res.data, app.name);
+        return extractDeployments(res.data, app.name, app.uuid);
       }),
     );
     for (const list of appsWithHistory) history.push(...list);
@@ -140,7 +148,7 @@ export async function getApplicationDetail(uuid: string): Promise<
   return {
     application: appRes.data,
     envs: asArray<EnvVar>(envsRes.data),
-    deployments: extractDeployments(depRes.data, appRes.data?.name),
+    deployments: extractDeployments(depRes.data, appRes.data?.name, appRes.data?.uuid),
     ok: appRes.ok,
     error: appRes.ok ? null : (appRes.error ?? null),
   };
@@ -327,7 +335,7 @@ export async function getDeployments(): Promise<LoadResult<{ data: DeploymentRec
       const res = await apiGet<unknown>(
         `/deployments/applications/${encodeURIComponent(app.uuid)}?take=10`,
       );
-      return extractDeployments(res.data, app.name);
+      return extractDeployments(res.data, app.name, app.uuid);
     }),
   );
   const seen = new Set<string>();

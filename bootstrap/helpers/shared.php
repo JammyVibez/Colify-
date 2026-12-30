@@ -1720,6 +1720,47 @@ function generateUrl(Server $server, string $random, bool $forceHttps = false): 
 
     return "$scheme://{$random}.$host$path";
 }
+
+/**
+ * Build the automatic domain from the application name instead of its UUID.
+ * A name that another resource already uses gets a numeric suffix.
+ */
+function generateApplicationUrl(Server $server, Application $application): string
+{
+    $base = trim(Str::slug((string) $application->name), '-');
+    $base = rtrim(substr($base !== '' ? $base : 'app', 0, 48), '-');
+    $candidate = $base;
+    $suffix = 2;
+
+    while (applicationDomainLabelIsTaken($candidate, $application)) {
+        $suffixText = '-'.$suffix;
+        $candidate = rtrim(substr($base, 0, 48 - strlen($suffixText)), '-').$suffixText;
+        $suffix++;
+    }
+
+    $wildcard = data_get($server, 'settings.wildcard_domain');
+    $forceHttps = ! isDev() && (blank($wildcard) || str_starts_with((string) $wildcard, 'https://'));
+
+    return generateUrl(server: $server, random: $candidate, forceHttps: $forceHttps);
+}
+
+function applicationDomainLabelIsTaken(string $label, Application $application): bool
+{
+    $pattern = '%'.$label.'.%';
+    $ignoreId = $application->getKey();
+
+    return Application::query()
+        ->when($ignoreId, fn ($query) => $query->whereKeyNot($ignoreId))
+        ->where('fqdn', 'like', $pattern)
+        ->exists()
+        || ApplicationPreview::query()
+            ->where('fqdn', 'like', $pattern)
+            ->exists()
+        || ServiceApplication::query()
+            ->where('fqdn', 'like', $pattern)
+            ->exists();
+}
+
 function generateFqdn(Server $server, string $random, bool $forceHttps = false, int $parserVersion = 5): string
 {
 

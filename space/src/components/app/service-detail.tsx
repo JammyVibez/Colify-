@@ -150,10 +150,11 @@ export function ServiceDetail({
                             href={`https://${domain}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                            title={domain}
+                            className="hidden min-w-0 max-w-[38%] items-center gap-1 truncate text-[11px] text-muted-foreground hover:text-foreground sm:inline-flex"
                           >
-                            {domain}
-                            <ExternalLink className="size-3" />
+                            <span className="truncate">{domain}</span>
+                            <ExternalLink className="size-3 shrink-0" />
                           </a>
                         ) : null}
                         <ResourceStatusBadge status={component.status as string | undefined} />

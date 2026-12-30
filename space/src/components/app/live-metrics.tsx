@@ -111,12 +111,12 @@ export function LiveMetrics({
       </div>
 
       {error ? (
-        <div className="mt-4 rounded-xl border border-border bg-surface-1 px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
-          {error}
+        <div className="mt-4 rounded-xl border border-dashed border-border px-5 py-10 text-center text-[12.5px] text-muted-foreground">
+          {/not found/i.test(error)
+            ? "Metrics are not available for this resource yet."
+            : error}
         </div>
-      ) : null}
-
-      {loading && !data ? (
+      ) : loading && !data ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="h-[190px] animate-pulse rounded-2xl border border-border bg-surface-1" />
