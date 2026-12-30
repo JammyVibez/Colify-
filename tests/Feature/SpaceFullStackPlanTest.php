@@ -103,7 +103,9 @@ it('blocks Android builds on the free plan', function () {
         ->postJson('/api/v1/applications/public', $payload)
         ->assertForbidden()
         ->assertJsonPath('code', 'pro_feature')
-        ->assertJsonPath('feature', 'full_stack');
+        ->assertJsonPath('feature', 'android')
+        ->assertJsonPath('plan', 'free')
+        ->assertJsonPath('message', 'Android APK builds are part of the Pro plan and above.');
 });
 
 it('allows Android builds on the Pro plan', function () {
@@ -117,4 +119,29 @@ it('allows Android builds on the Pro plan', function () {
         ->postJson('/api/v1/applications/public', $payload)
         ->assertCreated()
         ->assertJsonStructure(['uuid']);
+});
+
+it('allows Android builds on the Enterprise plan', function () {
+    $this->user->forceFill(['space_plan' => 'enterprise'])->save();
+
+    $payload = publicDockerfilePayload();
+    $payload['build_pack'] = 'android';
+    $payload['name'] = 'android-app';
+
+    $this->withToken($this->token)
+        ->postJson('/api/v1/applications/public', $payload)
+        ->assertCreated()
+        ->assertJsonStructure(['uuid']);
+});
+
+it('publishes Android availability on Pro and Enterprise plans', function () {
+    $this->withToken($this->token)
+        ->getJson('/api/v1/plan')
+        ->assertOk()
+        ->assertJsonPath('plans.0.id', 'free')
+        ->assertJsonPath('plans.0.android', false)
+        ->assertJsonPath('plans.1.id', 'pro')
+        ->assertJsonPath('plans.1.android', true)
+        ->assertJsonPath('plans.2.id', 'enterprise')
+        ->assertJsonPath('plans.2.android', true);
 });

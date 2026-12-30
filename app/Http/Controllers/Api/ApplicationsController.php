@@ -1795,7 +1795,7 @@ class ApplicationsController extends Controller
         $requestedBuildPack = in_array($type, ['public', 'private-gh-app', 'private-gitea-app', 'private-deploy-key'], true)
             ? $request->input('build_pack')
             : $type;
-        if ($limit = SpacePlans::enforceFullStack($request->user(), $requestedBuildPack)) {
+        if ($limit = SpacePlans::enforceBuildPack($request->user(), $requestedBuildPack)) {
             return $limit;
         }
         if (($applicationSettings['is_raw_compose_deployment_enabled'] ?? false) && $requestedBuildPack !== 'dockercompose') {

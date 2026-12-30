@@ -22,6 +22,7 @@ final class SpacePlans
             'applications' => 2,
             'projects' => 2,
             'full_stack' => false,
+            'android' => false,
             'features' => [
                 '2 applications',
                 '2 projects',
@@ -39,6 +40,7 @@ final class SpacePlans
             'applications' => 25,
             'projects' => 10,
             'full_stack' => true,
+            'android' => true,
             'features' => [
                 '25 applications',
                 '10 projects',
@@ -58,6 +60,7 @@ final class SpacePlans
             'applications' => null,
             'projects' => null,
             'full_stack' => true,
+            'android' => true,
             'features' => [
                 'Unlimited applications',
                 'Unlimited projects',
@@ -88,7 +91,7 @@ final class SpacePlans
     }
 
     /**
-     * Dockerfile, Docker Compose, Docker image, and Android builds are Pro features.
+     * Dockerfile, Docker Compose, and Docker image builds are Pro features.
      */
     public static function allowsFullStack(?User $user): bool
     {
@@ -101,25 +104,68 @@ final class SpacePlans
         return (bool) ($definition['full_stack'] ?? false);
     }
 
+    /**
+     * Android APK builds are available on Pro and Enterprise plans.
+     */
+    public static function allowsAndroid(?User $user): bool
+    {
+        if ($user === null || ! self::isSpaceAccount($user)) {
+            return true;
+        }
+
+        $definition = self::PLANS[self::forUser($user)] ?? self::PLANS['free'];
+
+        return (bool) ($definition['android'] ?? false);
+    }
+
+    public static function enforceBuildPack(?User $user, ?string $buildPack): ?JsonResponse
+    {
+        if ($buildPack === 'android') {
+            return self::enforceAndroid($user);
+        }
+
+        return self::enforceFullStack($user, $buildPack);
+    }
+
     public static function enforceFullStack(?User $user, ?string $buildPack): ?JsonResponse
     {
         if ($user === null || ! self::isSpaceAccount($user)) {
             return null;
         }
-        if (! in_array($buildPack, ['dockerfile', 'dockercompose', 'dockerimage', 'android'], true)) {
+        if (! in_array($buildPack, ['dockerfile', 'dockercompose', 'dockerimage'], true)) {
             return null;
         }
         if (self::allowsFullStack($user)) {
             return null;
         }
 
-        $message = 'Full-stack deploys with a Dockerfile, Docker Compose, a Docker image, or an Android build are part of the Pro plan.';
+        $message = 'Full-stack deploys with a Dockerfile, Docker Compose, or a Docker image are part of the Pro plan.';
 
         return response()->json([
             'message' => $message,
             'error' => $message,
             'code' => 'pro_feature',
             'feature' => 'full_stack',
+            'plan' => self::forUser($user),
+        ], 403);
+    }
+
+    public static function enforceAndroid(?User $user): ?JsonResponse
+    {
+        if ($user === null || ! self::isSpaceAccount($user)) {
+            return null;
+        }
+        if (self::allowsAndroid($user)) {
+            return null;
+        }
+
+        $message = 'Android APK builds are part of the Pro plan and above.';
+
+        return response()->json([
+            'message' => $message,
+            'error' => $message,
+            'code' => 'pro_feature',
+            'feature' => 'android',
             'plan' => self::forUser($user),
         ], 403);
     }

@@ -169,6 +169,7 @@ export type PlanDefinition = {
   applications: number | null;
   projects: number | null;
   full_stack: boolean;
+  android: boolean;
   features: string[];
 };
 

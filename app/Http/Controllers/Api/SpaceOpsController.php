@@ -620,7 +620,7 @@ class SpaceOpsController extends Controller
         }
         [$owner, $name] = explode('/', $repo, 2);
         $suggested = $plan['suggested'] ?? [];
-        if ($limit = SpacePlans::enforceFullStack($user, $suggested['build_pack'] ?? null)) {
+        if ($limit = SpacePlans::enforceBuildPack($user, $suggested['build_pack'] ?? null)) {
             return $limit;
         }
 

@@ -341,7 +341,7 @@ class SpaceGithubController extends Controller
             $info = SpaceGithub::repository($user->space_github_token, $owner, $repo);
             $branch = $data['branch'] ?? null ?: ($info['default_branch'] ?? 'main');
             $buildPack = $data['build_pack'] ?? null ?: SpaceGithub::detectBuildPack($user->space_github_token, $owner.'/'.$repo, $branch);
-            if ($limit = SpacePlans::enforceFullStack($user, $buildPack)) {
+            if ($limit = SpacePlans::enforceBuildPack($user, $buildPack)) {
                 return $limit;
             }
             $name = $data['name'] ?? null ?: strtolower($repo);
