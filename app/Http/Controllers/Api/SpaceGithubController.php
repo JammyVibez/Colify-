@@ -78,9 +78,13 @@ class SpaceGithubController extends Controller
         $state = (string) $request->query('state', '');
         $code = (string) $request->query('code', '');
         $pending = $state !== '' ? Cache::pull('space:github:oauth:'.$state) : null;
+        $loginPending = $state !== '' ? Cache::pull('space:social:login:github:'.$state) : null;
+        $isLogin = is_array($loginPending) || str_starts_with($state, 'login-');
 
-        if (! is_array($pending) || $code === '' || ! $this->oauthConfigured()) {
-            return $this->oauthResult('error', 'The GitHub connection expired. Try again.');
+        if ((! is_array($pending) && ! is_array($loginPending)) || $code === '' || ! $this->oauthConfigured()) {
+            return $isLogin
+                ? app(SpaceSocialController::class)->socialError('github', 'The GitHub sign-in expired. Try again.', (string) ($loginPending['return_to'] ?? '/login'))
+                : $this->oauthResult('error', 'The GitHub connection expired. Try again.');
         }
 
         $response = Http::asForm()
@@ -95,12 +99,20 @@ class SpaceGithubController extends Controller
 
         $token = $response->json('access_token');
         if ($response->failed() || ! is_string($token) || $token === '') {
-            return $this->oauthResult('error', $response->json('error_description') ?: 'GitHub rejected the connection.');
+            return $isLogin
+                ? app(SpaceSocialController::class)->socialError('github', $response->json('error_description') ?: 'GitHub rejected the sign-in.', (string) ($loginPending['return_to'] ?? '/login'))
+                : $this->oauthResult('error', $response->json('error_description') ?: 'GitHub rejected the connection.');
         }
 
         $userResponse = $this->github($token)->get(SpaceGithub::API.'/user');
         if ($userResponse->failed()) {
-            return $this->oauthResult('error', 'GitHub could not read your profile.');
+            return $isLogin
+                ? app(SpaceSocialController::class)->socialError('github', 'GitHub could not read your profile.', (string) ($loginPending['return_to'] ?? '/login'))
+                : $this->oauthResult('error', 'GitHub could not read your profile.');
+        }
+
+        if ($isLogin) {
+            return app(SpaceSocialController::class)->completeGithubLogin($token, (array) $userResponse->json());
         }
 
         $user = User::query()->find($pending['user_id'] ?? null);

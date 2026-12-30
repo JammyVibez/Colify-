@@ -12,12 +12,16 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ social_error?: string }>;
+}) {
   const session = await getSession();
   if (session.authenticated) {
     redirect("/dashboard");
   }
 
-  const config = await getAuthConfig();
-  return <LoginView backendOnline={config !== null} />;
+  const [{ social_error: socialError }, config] = await Promise.all([searchParams, getAuthConfig()]);
+  return <LoginView backendOnline={config !== null} social={config?.social} initialError={socialError} />;
 }

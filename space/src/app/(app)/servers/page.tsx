@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight, Globe2, Server as ServerIcon } from "lucide-react";
-import { getProfile, getServers } from "@/lib/data";
+import { getServers } from "@/lib/data";
 import { getSession } from "@/lib/session";
 import { ErrorNotice } from "@/components/app/error-notice";
 import { resourceState } from "@/lib/status";
@@ -14,14 +14,9 @@ import { Badge } from "@/components/ui/badge";
 export const metadata = { title: "Servers" };
 
 export default async function ServersPage() {
-  const [{ data: servers, ok, error }, session, profileResult] = await Promise.all([
-    getServers(),
-    getSession(),
-    getProfile(),
-  ]);
+  const [{ data: servers, ok, error }, session] = await Promise.all([getServers(), getSession()]);
   const online = servers.filter((s) => s.is_reachable !== false && resourceState(s.status) !== "stopped").length;
-  const teamRole = profileResult.profile?.team?.role;
-  const canManageServers = session.isAdmin || teamRole === "owner" || teamRole === "admin";
+  const canManageServers = session.isAdmin;
 
   return (
     <div>

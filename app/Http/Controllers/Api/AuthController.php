@@ -9,6 +9,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Support\SpacePlans;
 use App\Support\SpaceProfile;
+use App\Support\SpaceSocialAuth;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,6 +40,7 @@ class AuthController extends Controller
             // Space accounts are self-serve on this hosting platform.
             'registration_enabled' => true,
             'two_factor_required' => (bool) ($settings->is_two_factor_required ?? false),
+            'social' => SpaceSocialAuth::options(),
         ]);
     }
 
@@ -183,6 +185,16 @@ class AuthController extends Controller
         if ($settings->is_api_enabled === false) {
             $settings->update(['is_api_enabled' => true]);
         }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function socialSession(User $user): array
+    {
+        $this->ensureApiAccess();
+
+        return $this->sessionPayload($user, $this->teamFor($user));
     }
 
     private function teamFor(User $user): Team

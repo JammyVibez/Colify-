@@ -14,6 +14,7 @@ use App\Http\Middleware\CheckForcePasswordReset;
 use App\Http\Middleware\DecideWhatToDoWithUser;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureMcpEnabled;
+use App\Http\Middleware\EnsureSpaceAdmin;
 use App\Http\Middleware\EnsureSpaceSpendCap;
 use App\Http\Middleware\EnsureTeamMcpEnabled;
 use App\Http\Middleware\EnsureTeamWideAccess;
@@ -126,6 +127,7 @@ class Kernel extends HttpKernel
         'api.ability' => ApiAbility::class,
         'api.sensitive' => ApiSensitiveData::class,
         'space.spend-cap' => EnsureSpaceSpendCap::class,
+        'space.admin' => EnsureSpaceAdmin::class,
         'api.token.team' => EnsureTokenBelongsToCurrentTeamMember::class,
         'can.create.resources' => CanCreateResources::class,
         'can.update.resource' => CanUpdateResource::class,

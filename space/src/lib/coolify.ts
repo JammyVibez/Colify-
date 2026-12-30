@@ -11,11 +11,18 @@ export type ApiResult<T> = {
   error?: string;
 };
 
+export type SocialProviderOption = {
+  enabled: boolean;
+  label: string;
+  start_url: string | null;
+};
+
 export type AuthConfig = {
   name: string;
   version: string | null;
   has_users: boolean;
   registration_enabled: boolean;
+  social?: Record<string, SocialProviderOption>;
 };
 
 /** Reads the public auth settings of the Space backend (no token needed). */

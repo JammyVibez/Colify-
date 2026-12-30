@@ -47,6 +47,7 @@ use App\Http\Controllers\Api\SpaceController;
 use App\Http\Controllers\Api\SpaceGithubController;
 use App\Http\Controllers\Api\SpaceOpsController;
 use App\Http\Controllers\Api\SpaceServersController;
+use App\Http\Controllers\Api\SpaceSocialController;
 use App\Http\Controllers\Api\SpaceUsageController;
 use App\Http\Controllers\Api\TagsController;
 use App\Http\Controllers\Api\TeamController;
@@ -63,6 +64,10 @@ Route::group([
     Route::get('/health', [OtherController::class, 'healthcheck']);
     Route::get('/status', [PlatformStatusController::class, 'show'])->middleware('throttle:60,1');
     Route::get('/space/github/oauth/callback', [SpaceGithubController::class, 'oauthCallback'])->middleware('throttle:30,1');
+    Route::get('/space/auth/providers', [SpaceSocialController::class, 'providers'])->middleware('throttle:60,1');
+    Route::get('/space/auth/oauth/{provider}/redirect', [SpaceSocialController::class, 'redirect'])->middleware('throttle:30,1');
+    Route::get('/space/auth/oauth/{provider}/callback', [SpaceSocialController::class, 'callback'])->middleware('throttle:30,1');
+    Route::post('/space/auth/social/exchange', [SpaceSocialController::class, 'exchange'])->middleware('throttle:30,1');
 });
 
 Route::post('/feedback', [OtherController::class, 'feedback'])
@@ -117,7 +122,7 @@ Route::group([
     Route::post('/space/github/deploy', [SpaceGithubController::class, 'deploy'])->middleware(['api.ability:write', 'space.spend-cap']);
     Route::get('/space/github/repositories/{owner}/{repo}', [SpaceGithubController::class, 'repository'])->middleware(['api.ability:read']);
     Route::get('/space/github/repositories/{owner}/{repo}/pulls', [SpaceGithubController::class, 'pulls'])->middleware(['api.ability:read']);
-    Route::post('/space/servers/ssh-key', [SpaceServersController::class, 'sshKey'])->middleware(['api.ability:write']);
+    Route::post('/space/servers/ssh-key', [SpaceServersController::class, 'sshKey'])->middleware(['api.ability:write', 'space.admin']);
     Route::get('/admin/overview', [SpaceController::class, 'adminOverview'])->middleware(['api.ability:read']);
     Route::patch('/admin/users/{id}', [SpaceController::class, 'adminUpdateUser'])->middleware(['api.ability:write']);
     Route::get('/audit-events', [AuditEventsController::class, 'index'])->middleware(['api.ability:read']);
@@ -271,7 +276,7 @@ Route::group([
     Route::put('/servers/{uuid}/proxy/configuration', [ServerProxyController::class, 'saveConfiguration'])->middleware(['api.ability:write']);
     Route::post('/servers/{uuid}/proxy/restart', [ServerProxyController::class, 'restart'])->middleware(['api.ability:deploy']);
 
-    Route::post('/servers', [ServersController::class, 'create_server'])->middleware(['api.ability:write']);
+    Route::post('/servers', [ServersController::class, 'create_server'])->middleware(['api.ability:write', 'space.admin']);
     Route::get('/servers/import/check', [ServerTransferController::class, 'check'])->middleware(['api.ability:write', 'api.ability:deploy']);
     Route::post('/servers/import', [ServerTransferController::class, 'import'])->middleware(['api.ability:write', 'api.ability:deploy']);
     Route::get('/servers/{uuid}/transfer', [ServerTransferController::class, 'status'])->middleware(['api.ability:read,write']);
@@ -286,26 +291,26 @@ Route::group([
     Route::get('/hetzner/ssh-keys', [HetznerController::class, 'sshKeys'])->middleware(['api.ability:read']);
     Route::get('/hetzner/firewalls', [HetznerController::class, 'firewalls'])->middleware(['api.ability:read']);
     Route::get('/hetzner/networks', [HetznerController::class, 'networks'])->middleware(['api.ability:read']);
-    Route::post('/servers/hetzner', [HetznerController::class, 'createServer'])->middleware(['api.ability:write']);
+    Route::post('/servers/hetzner', [HetznerController::class, 'createServer'])->middleware(['api.ability:write', 'space.admin']);
 
     Route::get('/vultr/regions', [VultrController::class, 'regions'])->middleware(['api.ability:read']);
     Route::get('/vultr/plans', [VultrController::class, 'plans'])->middleware(['api.ability:read']);
     Route::get('/vultr/os', [VultrController::class, 'operatingSystems'])->middleware(['api.ability:read']);
     Route::get('/vultr/ssh-keys', [VultrController::class, 'sshKeys'])->middleware(['api.ability:read']);
-    Route::post('/servers/vultr', [VultrController::class, 'createServer'])->middleware(['api.ability:write']);
+    Route::post('/servers/vultr', [VultrController::class, 'createServer'])->middleware(['api.ability:write', 'space.admin']);
 
     Route::get('/digitalocean/regions', [DigitalOceanController::class, 'regions'])->middleware(['api.ability:read']);
     Route::get('/digitalocean/sizes', [DigitalOceanController::class, 'sizes'])->middleware(['api.ability:read']);
     Route::get('/digitalocean/images', [DigitalOceanController::class, 'images'])->middleware(['api.ability:read']);
     Route::get('/digitalocean/ssh-keys', [DigitalOceanController::class, 'sshKeys'])->middleware(['api.ability:read']);
-    Route::post('/servers/digitalocean', [DigitalOceanController::class, 'createServer'])->middleware(['api.ability:write']);
+    Route::post('/servers/digitalocean', [DigitalOceanController::class, 'createServer'])->middleware(['api.ability:write', 'space.admin']);
 
     Route::get('/hostinger/data-centers', [HostingerController::class, 'dataCenters'])->middleware(['api.ability:read']);
     Route::get('/hostinger/catalog', [HostingerController::class, 'catalog'])->middleware(['api.ability:read']);
     Route::get('/hostinger/templates', [HostingerController::class, 'templates'])->middleware(['api.ability:read']);
     Route::get('/hostinger/ssh-keys', [HostingerController::class, 'sshKeys'])->middleware(['api.ability:read']);
     Route::get('/hostinger/post-install-scripts', [HostingerController::class, 'postInstallScripts'])->middleware(['api.ability:read']);
-    Route::post('/servers/hostinger', [HostingerController::class, 'createServer'])->middleware(['api.ability:write']);
+    Route::post('/servers/hostinger', [HostingerController::class, 'createServer'])->middleware(['api.ability:write', 'space.admin']);
 
     Route::get('/resources', [ResourcesController::class, 'resources'])->middleware(['api.ability:read']);
     Route::get('/vulnerabilities', [VulnerabilitiesController::class, 'index'])->middleware(['api.ability:read']);

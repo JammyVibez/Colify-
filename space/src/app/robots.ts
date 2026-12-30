@@ -21,6 +21,7 @@ const privatePaths = [
   "/admin",
   "/reset-password",
   "/github/connected",
+  "/auth/callback",
 ];
 
 const aiCrawlers = [

@@ -36,6 +36,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Social sign-in providers
+    |--------------------------------------------------------------------------
+    |
+    | Google and Bitbucket OAuth apps for Space sign-in. GitHub reuses the
+    | Space GitHub OAuth app above. Each provider needs its own callback URL:
+    | {APP_URL}/api/v1/space/auth/oauth/google/callback
+    | {APP_URL}/api/v1/space/auth/oauth/bitbucket/callback
+    |
+    */
+
+    'social' => [
+        'google' => [
+            'client_id' => env('GOOGLE_CLIENT_ID'),
+            'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+            'redirect_uri' => env('GOOGLE_REDIRECT_URI'),
+        ],
+        'bitbucket' => [
+            'client_id' => env('BITBUCKET_CLIENT_ID'),
+            'client_secret' => env('BITBUCKET_CLIENT_SECRET'),
+            'redirect_uri' => env('BITBUCKET_REDIRECT_URI'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Redirect browser UI requests to Space
     |--------------------------------------------------------------------------
     |

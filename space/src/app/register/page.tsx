@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
+import { getAuthConfig } from "@/lib/coolify";
 import { getSession } from "@/lib/session";
 import { RegisterView } from "@/components/auth/register-view";
 
@@ -11,11 +12,16 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function RegisterPage() {
+export default async function RegisterPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ social_error?: string }>;
+}) {
   const session = await getSession();
   if (session.authenticated) {
     redirect("/dashboard");
   }
 
-  return <RegisterView />;
+  const [{ social_error: socialError }, config] = await Promise.all([searchParams, getAuthConfig()]);
+  return <RegisterView social={config?.social} initialError={socialError} />;
 }

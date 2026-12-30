@@ -3,29 +3,45 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
-import { SpaceLogo } from "@/components/logo";
-import { Starfield } from "@/components/marketing/starfield";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { ArrowRight, Check, Eye, EyeOff, Loader2, Rocket, ShieldCheck, Timer } from "lucide-react";
+import { AuthFrame } from "@/components/auth/auth-frame";
+import { SocialButtons } from "@/components/auth/social-buttons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { SocialProviderOption } from "@/lib/coolify";
+import { cn } from "@/lib/utils";
 
-const included = [
-  "Free plan: 2 apps and 2 projects",
-  "Deploy from any public Git repository",
-  "Build logs, runtime logs, and instant rollback",
-  "Upgrade to Pro or Enterprise any time",
+type Props = {
+  social?: Record<string, SocialProviderOption>;
+  initialError?: string | null;
+};
+
+const bullets = [
+  { icon: Rocket, title: "Free to start", text: "2 apps and 2 projects." },
+  { icon: ShieldCheck, title: "No setup", text: "No servers or config files." },
+  { icon: Timer, title: "Live in seconds", text: "Push and deploy right away." },
 ];
 
-export function RegisterView() {
+function strengthOf(password: string) {
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (password.length >= 12) score += 1;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+  if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) score += 1;
+  return Math.min(score, 4);
+}
+
+export function RegisterView({ social, initialError }: Props) {
   const router = useRouter();
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [confirmation, setConfirmation] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(initialError ?? null);
+  const strength = strengthOf(password);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -72,144 +88,158 @@ export function RegisterView() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute inset-0 bg-background" />
-        <div className="absolute -right-[15%] -top-[20%] h-[60vh] w-[60vw] rounded-full bg-[radial-gradient(circle,rgba(161,161,170,0.14),transparent_65%)] blur-3xl" />
-        <Starfield density={0.9} />
+    <AuthFrame
+      eyebrow="Free plan included"
+      headline={
+        <>
+          Your first deploy is <span className="text-gradient-brand">seconds away.</span>
+        </>
+      }
+      description="Create an account and ship your first app without adding a server, writing a config file, or touching a terminal. Everything is ready when you sign up."
+      bullets={bullets}
+      footerNote="Space Cloud · Free plan included. Upgrade whenever you need more."
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Create account</p>
+          <h2 className="mt-1.5 text-[24px] font-semibold tracking-[-0.03em]">Start building</h2>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">Free plan, no card required.</p>
+        </div>
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface-1 text-foreground">
+          <Rocket className="size-4" />
+        </span>
       </div>
 
-      <div className="relative mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-5 sm:px-6">
-        <div className="flex items-center justify-between">
-          <Link href="/" aria-label="Back to Space home">
-            <SpaceLogo />
-          </Link>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/login">
-                <ArrowLeft className="size-3.5" />
-                Sign in
-              </Link>
-            </Button>
-          </div>
+      <div className="mt-5">
+        <SocialButtons providers={social} from="register" onUnavailable={setError} disabled={loading} />
+      </div>
+
+      <div className="my-5 flex items-center gap-3">
+        <span className="h-px flex-1 bg-border" />
+        <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-muted-foreground">or use email</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <form onSubmit={submit} className="space-y-3.5" noValidate>
+        <div className="space-y-1.5">
+          <Label htmlFor="name">Name</Label>
+          <Input
+            id="name"
+            autoComplete="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your name"
+            disabled={loading}
+            className="h-10"
+          />
         </div>
-
-        <div className="flex flex-1 items-center justify-center py-10">
-          <div className="grid w-full items-center gap-10 lg:grid-cols-[1fr_0.95fr]">
-            <div className="hidden lg:block">
-              <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-1 px-3 py-1 text-xs text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-foreground" />
-                Free plan included
-              </span>
-              <h1 className="mt-5 text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.035em]">
-                Start deploying in{" "}
-                <span className="text-gradient-brand">seconds.</span>
-              </h1>
-              <p className="mt-4 max-w-md text-[15px] leading-relaxed text-muted-foreground">
-                Your account is ready the moment you sign up. No setup steps,
-                no servers to add, and no config files to write.
-              </p>
-              <ul className="mt-8 space-y-3">
-                {included.map((line) => (
-                  <li key={line} className="flex items-start gap-2.5 text-[13.5px]">
-                    <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-cosmic text-white">
-                      <Check className="size-2.5" />
-                    </span>
-                    <span className="text-foreground/85">{line}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="w-full rounded-2xl border border-border bg-card-solid/80 p-6 shadow-[0_40px_100px_-40px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:p-8">
-              <h1 className="text-xl font-semibold tracking-tight">Create your account</h1>
-              <p className="mt-1 text-[13px] text-muted-foreground">
-                Sign up and deploy your first app right away.
-              </p>
-
-              <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
-                <div className="space-y-2">
-                  <Label htmlFor="name">Name</Label>
-                  <Input
-                    id="name"
-                    autoComplete="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Your name"
-                    disabled={loading}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    disabled={loading}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 8 characters"
-                    disabled={loading}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="confirmation">Confirm password</Label>
-                  <Input
-                    id="confirmation"
-                    type="password"
-                    autoComplete="new-password"
-                    value={confirmation}
-                    onChange={(e) => setConfirmation(e.target.value)}
-                    disabled={loading}
-                  />
-                </div>
-
-                {error && (
-                  <p
-                    role="alert"
-                    className="rounded-xl border border-foreground bg-foreground/[0.08] px-3.5 py-2.5 text-[13px] text-foreground dark:text-foreground"
-                  >
-                    {error}
-                  </p>
-                )}
-
-                <Button type="submit" size="lg" className="w-full" disabled={loading}>
-                  {loading ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" />
-                      Creating account...
-                    </>
-                  ) : (
-                    <>
-                      Create account
-                      <ArrowRight className="size-4" />
-                    </>
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            disabled={loading}
+            className="h-10"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Password</Label>
+          <div className="relative">
+            <Input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 8 characters"
+              disabled={loading}
+              className="h-10 pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+          {password && (
+            <div className="flex items-center gap-1.5 pt-0.5">
+              {[0, 1, 2, 3].map((index) => (
+                <span
+                  key={index}
+                  className={cn(
+                    "h-1 flex-1 rounded-full transition-colors",
+                    index < strength
+                      ? strength <= 1
+                        ? "bg-red-400"
+                        : strength === 2
+                          ? "bg-amber-400"
+                          : "bg-emerald-400"
+                      : "bg-border",
                   )}
-                </Button>
-              </form>
-
-              <p className="mt-6 text-center text-[13px] text-muted-foreground">
-                Already have an account?{" "}
-                <Link href="/login" className="font-medium text-foreground hover:underline">
-                  Sign in
-                </Link>
-              </p>
+                />
+              ))}
+              <span className="ml-1 w-14 text-right text-[10px] text-muted-foreground">
+                {strength <= 1 ? "Weak" : strength === 2 ? "Fair" : strength === 3 ? "Good" : "Strong"}
+              </span>
             </div>
-          </div>
+          )}
         </div>
-      </div>
-    </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirmation">Confirm password</Label>
+          <Input
+            id="confirmation"
+            type="password"
+            autoComplete="new-password"
+            value={confirmation}
+            onChange={(e) => setConfirmation(e.target.value)}
+            placeholder="Repeat your password"
+            disabled={loading}
+            className="h-10"
+          />
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-foreground"
+          >
+            {error}
+          </p>
+        )}
+
+        <Button type="submit" size="lg" className="w-full" disabled={loading}>
+          {loading ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              Creating account...
+            </>
+          ) : (
+            <>
+              Create account
+              <ArrowRight className="size-4" />
+            </>
+          )}
+        </Button>
+      </form>
+
+      <p className="mt-4 flex items-start gap-2 text-[10.5px] leading-relaxed text-muted-foreground">
+        <Check className="mt-0.5 size-3 shrink-0 text-emerald-400" />
+        By creating an account you agree to the Space terms and privacy policy.
+      </p>
+
+      <p className="mt-5 text-center text-[12.5px] text-muted-foreground">
+        Already have an account?{" "}
+        <Link href="/login" className="font-medium text-foreground hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </AuthFrame>
   );
 }

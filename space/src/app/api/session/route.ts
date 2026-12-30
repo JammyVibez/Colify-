@@ -4,12 +4,13 @@ import { ADMIN_COOKIE, TOKEN_COOKIE, cookieOptions, encodeToken, getSession } fr
 import { coolifyBaseUrl } from "@/lib/coolify";
 
 type Body = {
-  mode?: "password" | "register" | "forgot" | "reset";
+  mode?: "password" | "register" | "social" | "forgot" | "reset";
   name?: string;
   email?: string;
   password?: string;
   password_confirmation?: string;
   token?: string;
+  code?: string;
 };
 
 function backendError(body: unknown, fallback: string): string {
@@ -111,6 +112,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: backendError(data, "Could not create the account.") },
         { status: res.status === 429 ? 429 : 422 },
+      );
+    }
+    const user = (data.user ?? {}) as Record<string, unknown>;
+    store.set(TOKEN_COOKIE, encodeToken(data.token), cookieOptions);
+    store.set(ADMIN_COOKIE, user.is_admin === true ? "1" : "0", cookieOptions);
+    return NextResponse.json({ ok: true, redirect: "/dashboard" });
+  }
+
+  if (mode === "social") {
+    if (!body.code) {
+      return NextResponse.json({ error: "The sign-in code is missing." }, { status: 422 });
+    }
+    const { res, body: data } = await callBackend("/space/auth/social/exchange", {
+      method: "POST",
+      body: JSON.stringify({ code: body.code }),
+    });
+    if (!res) {
+      return NextResponse.json({ error: OFFLINE }, { status: 502 });
+    }
+    if (!res.ok || typeof data.token !== "string") {
+      return NextResponse.json(
+        { error: backendError(data, "Could not complete the sign-in. Try again.") },
+        { status: res.status === 403 ? 403 : 422 },
       );
     }
     const user = (data.user ?? {}) as Record<string, unknown>;
