@@ -499,15 +499,8 @@ export function AppShell({
           </header>
 
           {/* Content */}
-          <main className="relative mx-auto w-full max-w-[1440px] break-words px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-            <motion.div
-              key={pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {children}
-            </motion.div>
+          <main className="relative mx-auto w-full max-w-[1440px] break-words px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
+            {children}
           </main>
 
           <footer className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 pb-8 text-[11.5px] text-muted-foreground/70 sm:px-6 lg:px-8">

@@ -61,23 +61,23 @@ export function StatCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
       whileHover={{ y: -3 }}
-      className="card-glow group relative overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl"
+      className="card-glow group relative overflow-hidden rounded-2xl border border-border bg-card p-4 backdrop-blur-xl sm:p-5"
     >
       <div className={cn("pointer-events-none absolute -right-8 -top-10 size-32 rounded-full bg-gradient-to-b blur-2xl", accentClass)} />
-      <div className="relative flex items-start justify-between">
-        <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+      <div className="relative flex items-start justify-between gap-2">
+        <p className="font-mono text-[9.5px] font-semibold uppercase leading-tight tracking-[0.14em] text-muted-foreground sm:text-[10.5px] sm:tracking-[0.16em]">
           {label}
         </p>
-        <span className={cn("flex size-9 items-center justify-center rounded-xl border border-border bg-surface-2", accentClass.split(" ").pop())}>
-          <Icon className="size-4" />
+        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 sm:size-9 sm:rounded-xl", accentClass.split(" ").pop())}>
+          <Icon className="size-3.5 sm:size-4" />
         </span>
       </div>
-      <p className="relative mt-3 text-[2rem] font-semibold leading-none tracking-tight">
+      <p className="relative mt-2.5 text-[1.65rem] font-semibold leading-none tracking-tight sm:mt-3 sm:text-[2rem]">
         <AnimatedNumber value={value} suffix={suffix} />
       </p>
-      {hint && <div className="relative mt-2 text-[12px] text-muted-foreground">{hint}</div>}
+      {hint && <div className="relative mt-1.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground sm:mt-2 sm:text-[12px]">{hint}</div>}
       {meter !== undefined && (
-        <div className="relative mt-3 h-1 overflow-hidden rounded-full bg-surface-3">
+        <div className="relative mt-2.5 h-1 overflow-hidden rounded-full bg-surface-3 sm:mt-3">
           <motion.div
             initial={{ width: 0 }}
             animate={{ width: `${Math.round(Math.min(1, Math.max(0, meter)) * 100)}%` }}

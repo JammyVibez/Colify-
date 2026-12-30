@@ -301,16 +301,21 @@ export async function getProjects(): Promise<LoadResult<{ data: Project[] }>> {
   return { data: withEnvs, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
 }
 
-export async function getProjectDetail(uuid: string): Promise<
-  LoadResult<{
-    project: Project | null;
-    environments: Environment[];
-  }>
-> {
-  const [projectRes, envsRes] = await Promise.all([
-    apiGet<Project>(`/projects/${encodeURIComponent(uuid)}`),
-    apiGet<Environment[]>(`/projects/${encodeURIComponent(uuid)}/environments`),
-  ]);
+export async function getProject(
+  uuid: string,
+): Promise<LoadResult<{ project: Project | null }>> {
+  const res = await apiGet<Project>(`/projects/${encodeURIComponent(uuid)}`);
+  return {
+    project: res.data ?? null,
+    ok: res.ok,
+    error: res.ok ? null : (res.error ?? null),
+  };
+}
+
+export async function getProjectEnvironments(
+  uuid: string,
+): Promise<LoadResult<{ environments: Environment[] }>> {
+  const envsRes = await apiGet<Environment[]>(`/projects/${encodeURIComponent(uuid)}/environments`);
   const envs = asArray<Environment>(envsRes.data);
   const detailed = await Promise.all(
     envs.map(async (env) => {
@@ -320,11 +325,11 @@ export async function getProjectDetail(uuid: string): Promise<
       return detail.ok && detail.data ? { ...env, ...detail.data } : env;
     }),
   );
+
   return {
-    project: projectRes.data,
     environments: detailed,
-    ok: projectRes.ok,
-    error: projectRes.ok ? null : (projectRes.error ?? null),
+    ok: envsRes.ok,
+    error: envsRes.ok ? null : (envsRes.error ?? null),
   };
 }
 

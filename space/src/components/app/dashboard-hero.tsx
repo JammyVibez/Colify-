@@ -69,7 +69,7 @@ export function DashboardHero({
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: easeOut }}
-      className="relative mb-5 overflow-hidden rounded-3xl border border-border bg-card p-5 backdrop-blur-xl sm:p-6"
+      className="relative mb-4 overflow-hidden rounded-2xl border border-border bg-card p-4 backdrop-blur-xl sm:mb-5 sm:rounded-3xl sm:p-6"
     >
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -left-24 -top-32 size-[420px] rounded-full bg-[radial-gradient(circle,rgba(161,161,170,0.22),transparent_65%)] blur-3xl" />
@@ -77,7 +77,7 @@ export function DashboardHero({
         <div className="cosmic-grid absolute inset-0 opacity-30 [mask-image:radial-gradient(ellipse_at_20%_0%,#000_10%,transparent_70%)]" />
       </div>
 
-      <div className="relative grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
+      <div className="relative grid gap-4 sm:gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-1 px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground">
@@ -93,7 +93,7 @@ export function DashboardHero({
             </span>
           </div>
 
-          <h1 className="mt-3.5 text-balance text-[26px] font-semibold leading-tight tracking-[-0.03em] sm:text-[32px]">
+          <h1 className="mt-3 text-balance text-[24px] font-semibold leading-tight tracking-[-0.03em] sm:mt-3.5 sm:text-[32px]">
             Welcome back{teamName ? `, ${teamName}` : ""}.
           </h1>
           <p className="mt-1.5 max-w-xl text-pretty text-sm leading-relaxed text-muted-foreground">
@@ -122,7 +122,7 @@ export function DashboardHero({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface-1/70 p-4 backdrop-blur">
+        <div className="rounded-xl border border-border bg-surface-1/70 p-3.5 backdrop-blur sm:rounded-2xl sm:p-4">
           <div className="mb-3 flex items-center justify-between">
             <p className="text-[12px] font-semibold tracking-tight">Workspace health</p>
             <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">

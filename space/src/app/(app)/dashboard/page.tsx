@@ -96,7 +96,7 @@ export default async function DashboardPage() {
         />
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
         <DashboardStats
           apps={data.applications.length}
           appsRunning={appsRunning}
@@ -110,7 +110,7 @@ export default async function DashboardPage() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardContent className="p-5">
+          <CardContent className="p-4 sm:p-5">
             <DeploymentsChart data={chart} />
           </CardContent>
         </Card>
@@ -125,7 +125,7 @@ export default async function DashboardPage() {
               recent
             </Badge>
           </CardHeader>
-          <CardContent className="flex-1 pt-1">
+          <CardContent className="flex-1 p-4 pt-1 sm:p-5 sm:pt-1">
             {activity.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">No recent activity.</p>
             ) : (
@@ -171,7 +171,7 @@ export default async function DashboardPage() {
               </Link>
             </Button>
           </CardHeader>
-          <CardContent className="pt-1">
+          <CardContent className="p-4 pt-1 sm:p-5 sm:pt-1">
             {recent.length === 0 ? (
               <EmptyState
                 icon={Rocket}
@@ -227,7 +227,7 @@ export default async function DashboardPage() {
               </Link>
             </Button>
           </CardHeader>
-          <CardContent className="space-y-2.5 pt-1">
+          <CardContent className="space-y-2.5 p-4 pt-1 sm:p-5 sm:pt-1">
             {data.servers.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">No servers connected.</p>
             ) : (
@@ -275,7 +275,7 @@ export default async function DashboardPage() {
               </Link>
             </Button>
           </CardHeader>
-          <CardContent className="pt-1">
+          <CardContent className="p-4 pt-1 sm:p-5 sm:pt-1">
             {data.applications.length === 0 ? (
               <EmptyState
                 icon={Boxes}
@@ -290,7 +290,7 @@ export default async function DashboardPage() {
                   <Link
                     key={app.uuid}
                     href={`/applications/${app.uuid}`}
-                    className="group flex items-center gap-3 rounded-xl border border-border bg-surface-1 p-3 transition-all hover:border-primary/35 hover:bg-surface-2"
+                    className="group flex items-center gap-3 rounded-xl border border-border bg-surface-1 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-2 active:scale-[0.995]"
                   >
                     <ResourceIcon type="application" />
                     <div className="min-w-0 flex-1">
@@ -320,12 +320,12 @@ export default async function DashboardPage() {
               </Link>
             </Button>
           </CardHeader>
-          <CardContent className="space-y-2.5 pt-1">
+          <CardContent className="space-y-2.5 p-4 pt-1 sm:p-5 sm:pt-1">
             {data.projects.slice(0, 4).map((project) => (
               <Link
                 key={project.uuid}
                 href={`/projects/${project.uuid}`}
-                className="block rounded-xl border border-border bg-surface-1 px-3.5 py-3 transition-colors hover:border-primary/35 hover:bg-surface-2"
+                className="block rounded-xl border border-border bg-surface-1 px-3.5 py-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-2 active:scale-[0.995]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-[13px] font-medium">{project.name}</p>

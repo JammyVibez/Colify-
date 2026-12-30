@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowUpRight, FolderKanban, Layers } from "lucide-react";
 import { getProjects } from "@/lib/data";
@@ -6,12 +7,11 @@ import { formatRelativeTime } from "@/lib/utils";
 import { PageHeader } from "@/components/app/page-header";
 import { NewProjectDialog } from "@/components/app/new-project-dialog";
 import { EmptyState } from "@/components/app/empty-state";
+import { ProjectsGridSkeleton } from "@/components/app/projects-skeleton";
 
 export const metadata = { title: "Projects" };
 
-export default async function ProjectsPage() {
-  const { data: projects, ok, error } = await getProjects();
-
+export default function ProjectsPage() {
   return (
     <div>
       <PageHeader
@@ -21,6 +21,18 @@ export default async function ProjectsPage() {
         actions={<NewProjectDialog />}
       />
 
+      <Suspense fallback={<ProjectsGridSkeleton />}>
+        <ProjectsContent />
+      </Suspense>
+    </div>
+  );
+}
+
+async function ProjectsContent() {
+  const { data: projects, ok, error } = await getProjects();
+
+  return (
+    <>
       {projects.length === 0 ? (
         <EmptyState
           icon={FolderKanban}
@@ -30,25 +42,27 @@ export default async function ProjectsPage() {
           actionLabel="Deploy an app"
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
           {projects.map((project) => (
             <Link
               key={project.uuid}
               href={`/projects/${project.uuid}`}
-              className="card-glow group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl transition-all hover:border-primary/35 hover:bg-surface-1"
+              className="card-glow group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card p-4 backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-1 hover:shadow-[0_24px_50px_-32px_rgba(0,0,0,0.7)] active:scale-[0.995] sm:p-5"
             >
-              <div className="pointer-events-none absolute -right-12 -top-14 size-36 rounded-full bg-primary/10 blur-3xl transition-opacity group-hover:opacity-100 opacity-60" />
+              <div className="pointer-events-none absolute -right-12 -top-14 size-36 rounded-full bg-primary/10 opacity-60 blur-3xl transition-opacity duration-300 group-hover:opacity-100" />
               <div className="relative flex items-start justify-between">
-                <span className="flex size-11 items-center justify-center rounded-2xl border border-border bg-gradient-to-br from-primary/25 to-[#a1a1aa]/10 text-foreground shadow-[0_1px_0_rgba(255,255,255,0.07)_inset]">
-                  <FolderKanban className="size-5" />
+                <span className="flex size-10 items-center justify-center rounded-2xl border border-border bg-gradient-to-br from-primary/25 to-[#a1a1aa]/10 text-foreground shadow-[0_1px_0_rgba(255,255,255,0.07)_inset] sm:size-11">
+                  <FolderKanban className="size-4.5 sm:size-5" />
                 </span>
-                <ArrowUpRight className="size-4 text-muted-foreground transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />
+                <ArrowUpRight className="size-4 text-muted-foreground transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />
               </div>
-              <h2 className="relative mt-4 text-[16px] font-semibold tracking-tight">{project.name}</h2>
-              <p className="relative mt-1 line-clamp-2 flex-1 text-[13px] leading-relaxed text-muted-foreground">
+              <h2 className="relative mt-3.5 text-[15.5px] font-semibold tracking-tight sm:mt-4 sm:text-[16px]">
+                {project.name}
+              </h2>
+              <p className="relative mt-1 line-clamp-2 flex-1 text-[12.5px] leading-relaxed text-muted-foreground sm:text-[13px]">
                 {project.description || "No description"}
               </p>
-              <div className="relative mt-4 flex flex-wrap items-center gap-1.5">
+              <div className="relative mt-3 flex flex-wrap items-center gap-1.5 sm:mt-4">
                 {(project.environments ?? []).map((env) => (
                   <span
                     key={env.uuid || env.name}
@@ -64,9 +78,9 @@ export default async function ProjectsPage() {
                   </span>
                 )}
               </div>
-              <div className="relative mt-4 flex items-center justify-between border-t border-border/70 pt-3 text-[11px] text-muted-foreground">
-                <span className="font-mono">{project.uuid}</span>
-                <span>{formatRelativeTime(project.updated_at ?? project.created_at)}</span>
+              <div className="relative mt-3 flex items-center justify-between gap-3 border-t border-border/70 pt-3 text-[10.5px] text-muted-foreground sm:mt-4 sm:text-[11px]">
+                <span className="truncate font-mono">{project.uuid}</span>
+                <span className="shrink-0">{formatRelativeTime(project.updated_at ?? project.created_at)}</span>
               </div>
             </Link>
           ))}
@@ -74,6 +88,6 @@ export default async function ProjectsPage() {
       )}
 
       {!ok && <ErrorNotice message={error} className="mt-6" />}
-    </div>
+    </>
   );
 }

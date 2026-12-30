@@ -60,7 +60,7 @@ export function DeploymentsList({
 
   return (
     <div>
-      <div className="mb-5 inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-surface-1 p-1 text-[12px]">
+      <div className="mb-4 flex w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-surface-1 p-1 text-[12px] no-scrollbar sm:mb-5 sm:w-auto sm:inline-flex">
         {(
           [
             { id: "all", label: "All", count: counts.all },
@@ -74,7 +74,7 @@ export function DeploymentsList({
             type="button"
             onClick={() => setFilter(tab.id)}
             className={cn(
-              "relative rounded-lg px-3 py-1.5 font-medium transition-colors",
+              "relative flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-medium transition-colors sm:flex-none sm:px-3",
               filter === tab.id ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -116,11 +116,11 @@ export function DeploymentsList({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.3, delay: Math.min(i * 0.025, 0.2) }}
-                  className="grid gap-2 px-5 py-3.5 transition-colors hover:bg-surface-1 lg:grid-cols-[1.5fr_auto_auto_auto_auto] lg:items-center lg:gap-4"
+                  className="group grid gap-2 px-4 py-3.5 transition-colors hover:bg-surface-1 active:bg-surface-2/70 sm:px-5 lg:grid-cols-[1.5fr_auto_auto_auto_auto] lg:items-center lg:gap-4"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
                     <ResourceIcon type="application" size="sm" />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={dep.application_uuid ? `/applications/${dep.application_uuid}` : "/applications"}
@@ -134,30 +134,33 @@ export function DeploymentsList({
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                      <p className="mt-0.5 line-clamp-2 text-[12px] text-muted-foreground sm:truncate">
                         {dep.commit_message || `${deploymentBadge(kind).label} deployment`}
                       </p>
                     </div>
                   </div>
-                  <div className="w-fit lg:w-24">
-                    <DeployStatusBadge status={dep.status} />
-                  </div>
-                  <span className="w-fit font-mono text-[11.5px] text-muted-foreground lg:w-16 lg:text-right">
-                    {dep.duration_seconds
-                      ? `${dep.duration_seconds}s`
-                      : formatDuration(dep.created_at, dep.finished_at)}
-                  </span>
-                  <TimeAgo
-                    value={dep.created_at}
-                    className="text-[11.5px] text-muted-foreground lg:w-24 lg:text-right"
-                  />
-                  <div className="flex justify-end gap-1 lg:w-24">
-                    {kind === "failed" && dep.application_uuid ? (
-                      <OneClickRecovery applicationUuid={dep.application_uuid} />
-                    ) : null}
-                    {kind === "success" && dep.application_uuid ? (
-                      <DeploymentRollbackButton applicationUuid={dep.application_uuid} />
-                    ) : null}
+
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 lg:contents">
+                    <div className="w-fit lg:w-24">
+                      <DeployStatusBadge status={dep.status} />
+                    </div>
+                    <span className="w-fit rounded-md bg-surface-1 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground lg:w-16 lg:bg-transparent lg:p-0 lg:text-right lg:text-[11.5px]">
+                      {dep.duration_seconds
+                        ? `${dep.duration_seconds}s`
+                        : formatDuration(dep.created_at, dep.finished_at)}
+                    </span>
+                    <TimeAgo
+                      value={dep.created_at}
+                      className="text-[10.5px] text-muted-foreground lg:w-24 lg:text-right lg:text-[11.5px]"
+                    />
+                    <div className="ml-auto flex gap-1 lg:ml-0 lg:w-24 lg:justify-end">
+                      {kind === "failed" && dep.application_uuid ? (
+                        <OneClickRecovery applicationUuid={dep.application_uuid} />
+                      ) : null}
+                      {kind === "success" && dep.application_uuid ? (
+                        <DeploymentRollbackButton applicationUuid={dep.application_uuid} />
+                      ) : null}
+                    </div>
                   </div>
                 </motion.div>
               );
@@ -165,7 +168,6 @@ export function DeploymentsList({
           </div>
         )}
       </div>
-
     </div>
   );
 }

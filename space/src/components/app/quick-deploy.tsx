@@ -31,7 +31,7 @@ export function QuickDeploy() {
   };
 
   return (
-    <div className="relative mb-7 overflow-hidden rounded-2xl border border-border bg-card p-4 backdrop-blur-xl sm:p-5">
+    <div className="relative mb-5 overflow-hidden rounded-2xl border border-border bg-card p-4 backdrop-blur-xl sm:mb-7 sm:p-5">
       <div className="pointer-events-none absolute -left-10 -top-16 size-44 rounded-full bg-primary/15 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-20 right-10 size-44 rounded-full bg-zinc-500/10 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-3">
@@ -46,13 +46,13 @@ export function QuickDeploy() {
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-1 px-2.5 py-1 text-[11px] text-muted-foreground">
+        <span className="hidden items-center gap-1.5 rounded-full border border-border bg-surface-1 px-2.5 py-1 text-[11px] text-muted-foreground sm:inline-flex">
           <GitBranch className="size-3" />
           Git repository
         </span>
       </div>
 
-      <form onSubmit={submit} className="relative mt-4 flex flex-col gap-2 sm:flex-row">
+      <form onSubmit={submit} className="relative mt-3.5 flex flex-col gap-2 sm:mt-4 sm:flex-row">
         <div className="relative flex-1">
           <GitBranch className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -70,24 +70,27 @@ export function QuickDeploy() {
         </Button>
       </form>
 
-      <div className="relative mt-3 flex flex-wrap items-center gap-2 text-[11.5px] text-muted-foreground">
-        <span className="text-muted-foreground/70">Try:</span>
-        {ideas.map((idea) => (
-          <button
-            key={idea}
-            type="button"
-            onClick={() => setRepo(idea)}
-            className="rounded-lg border border-border bg-surface-1 px-2 py-1 font-mono text-[10.5px] transition-colors hover:border-primary/40 hover:text-foreground"
-          >
-            {idea.replace("github.com/", "")}
-          </button>
-        ))}
+      <div className="relative mt-3 flex items-center gap-2 text-[11.5px] text-muted-foreground">
+        <span className="shrink-0 text-muted-foreground/70">Try:</span>
+        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible">
+          {ideas.map((idea) => (
+            <button
+              key={idea}
+              type="button"
+              onClick={() => setRepo(idea)}
+              className="shrink-0 rounded-lg border border-border bg-surface-1 px-2 py-1 font-mono text-[10.5px] transition-colors hover:border-primary/40 hover:text-foreground"
+            >
+              {idea.replace("github.com/", "")}
+            </button>
+          ))}
+        </div>
         <Link
           href="/deploy?source=docker"
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2 py-1 text-[10.5px] transition-colors hover:border-primary/40 hover:text-foreground"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2 py-1 text-[10.5px] transition-colors hover:border-primary/40 hover:text-foreground"
         >
           <Container className="size-3" />
-          Deploy a Docker image
+          <span className="sm:hidden">Docker</span>
+          <span className="hidden sm:inline">Deploy a Docker image</span>
         </Link>
       </div>
     </div>

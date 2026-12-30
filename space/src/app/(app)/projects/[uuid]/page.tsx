@@ -1,10 +1,12 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Boxes, Database, Layers, Server, Trash2 } from "lucide-react";
-import { getProjectDetail } from "@/lib/data";
+import { getProject, getProjectEnvironments } from "@/lib/data";
 import { ConfirmAction } from "@/components/app/confirm-action";
 import { ErrorNotice } from "@/components/app/error-notice";
 import { PageHeader } from "@/components/app/page-header";
+import { ProjectResourcesSkeleton } from "@/components/app/project-detail-skeleton";
 import { ResourceIcon } from "@/components/app/resource-icon";
 import { ResourceStatusBadge } from "@/components/app/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +22,10 @@ export default async function ProjectDetailPage({
   params: Promise<{ uuid: string }>;
 }) {
   const { uuid } = await params;
-  const { project, environments, ok, error } = await getProjectDetail(uuid);
+  const projectPromise = getProject(uuid);
+  const environmentsPromise = getProjectEnvironments(uuid);
+  const { project, ok, error } = await projectPromise;
+
   if (!project && ok) notFound();
   if (!project) {
     return (
@@ -37,10 +42,6 @@ export default async function ProjectDetailPage({
       </div>
     );
   }
-
-  const applications = environments.flatMap((env) => env.applications ?? []);
-  const databases = environments.flatMap((env) => env.databases ?? []);
-  const services = environments.flatMap((env) => env.services ?? []);
 
   return (
     <div>
@@ -71,7 +72,7 @@ export default async function ProjectDetailPage({
             <ConfirmAction
               endpoint={`projects/${encodeURIComponent(project.uuid)}?delete_resources=1`}
               title={`Delete ${project.name}?`}
-              description={`This permanently deletes the project, its environments, and every app, database, and service inside it (${applications.length} app${applications.length === 1 ? "" : "s"}, ${databases.length} database${databases.length === 1 ? "" : "s"}, ${services.length} service${services.length === 1 ? "" : "s"}). Running containers are stopped and removed. This cannot be undone.`}
+              description="This permanently deletes the project, its environments, and every app, database, and service inside it. Running containers are stopped and removed. This cannot be undone."
               successTitle={`${project.name} deleted`}
               confirmLabel="Delete project"
               pendingLabel="Deleting project"
@@ -85,20 +86,39 @@ export default async function ProjectDetailPage({
         }
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <Suspense fallback={<ProjectResourcesSkeleton />}>
+        <ProjectResources environmentsPromise={environmentsPromise} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function ProjectResources({
+  environmentsPromise,
+}: {
+  environmentsPromise: ReturnType<typeof getProjectEnvironments>;
+}) {
+  const { environments, ok, error } = await environmentsPromise;
+  const applications = environments.flatMap((env) => env.applications ?? []);
+  const databases = environments.flatMap((env) => env.databases ?? []);
+  const services = environments.flatMap((env) => env.services ?? []);
+
+  return (
+    <>
+      <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
         {[
           { label: "Applications", value: applications.length, icon: Boxes },
           { label: "Databases", value: databases.length, icon: Database },
           { label: "Services", value: services.length, icon: Layers },
         ].map((item) => (
-          <Card key={item.label} className="p-4">
-            <div className="flex items-center gap-3">
-              <span className="flex size-9 items-center justify-center rounded-xl border border-border bg-surface-2 text-foreground">
+          <Card key={item.label} className="p-3 sm:p-4">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <span className="hidden size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2 text-foreground sm:flex">
                 <item.icon className="size-4" />
               </span>
-              <div>
-                <p className="text-xl font-semibold leading-none tracking-tight">{item.value}</p>
-                <p className="mt-1 text-[11.5px] text-muted-foreground">{item.label}</p>
+              <div className="min-w-0">
+                <p className="text-lg font-semibold leading-none tracking-tight sm:text-xl">{item.value}</p>
+                <p className="mt-1 truncate text-[10.5px] text-muted-foreground sm:text-[11.5px]">{item.label}</p>
               </div>
             </div>
           </Card>
@@ -107,7 +127,7 @@ export default async function ProjectDetailPage({
 
       <div className="space-y-4">
         {environments.length === 0 && (
-          <Card className="p-6 text-sm text-muted-foreground">This project has no environments.</Card>
+          <Card className="p-5 text-sm text-muted-foreground sm:p-6">This project has no environments.</Card>
         )}
         {environments.map((env) => {
           const apps = env.applications ?? [];
@@ -116,7 +136,7 @@ export default async function ProjectDetailPage({
           const total = apps.length + dbs.length + svcs.length;
           return (
             <section key={env.uuid || env.name} className="overflow-hidden rounded-2xl border border-border bg-card backdrop-blur-xl">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-5 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3.5 sm:px-5">
                 <div className="flex items-center gap-2.5">
                   <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-foreground/80">
                     <Layers className="size-4" />
@@ -147,7 +167,7 @@ export default async function ProjectDetailPage({
                     <Link
                       key={app.uuid}
                       href={`/applications/${app.uuid}`}
-                      className="flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-surface-2"
+                      className="group flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-surface-2"
                     >
                       <ResourceIcon type="application" size="sm" />
                       <div className="min-w-0 flex-1">
@@ -166,7 +186,7 @@ export default async function ProjectDetailPage({
                     <Link
                       key={db.uuid}
                       href="/databases"
-                      className="flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-surface-2"
+                      className="group flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-surface-2"
                     >
                       <ResourceIcon type={db.type ?? db.database_type ?? "database"} size="sm" />
                       <div className="min-w-0 flex-1">
@@ -198,6 +218,6 @@ export default async function ProjectDetailPage({
       </div>
 
       {!ok && <ErrorNotice message={error} className="mt-5" />}
-    </div>
+    </>
   );
 }

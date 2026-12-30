@@ -15,18 +15,18 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-7 flex flex-wrap items-end justify-between gap-4", className)}>
+    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-7 sm:gap-4", className)}>
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.2em] text-foreground">
+          <p className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-foreground sm:mb-1.5 sm:text-[10.5px]">
             {eyebrow}
           </p>
         )}
-        <h1 className="text-balance break-anywhere text-[26px] font-semibold leading-tight tracking-[-0.03em] sm:text-[30px]">
+        <h1 className="text-balance break-anywhere text-[24px] font-semibold leading-tight tracking-[-0.03em] sm:text-[30px]">
           {title}
         </h1>
         {description && (
-          <p className="mt-1.5 max-w-2xl break-anywhere text-pretty text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-1.5 max-w-2xl break-anywhere text-pretty text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
             {description}
           </p>
         )}

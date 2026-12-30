@@ -71,7 +71,7 @@ export function DashboardStats({
         icon={Rocket}
         accent="amber"
         delay={0.18}
-        hint={<span>From deployment history · last 24 days</span>}
+        hint={<span>Last 24 days</span>}
       />
     </>
   );
