@@ -12,6 +12,7 @@ import {
   Database,
   FolderKanban,
   Gauge,
+  Globe2,
   History,
   Layers,
   LayoutDashboard,
@@ -27,6 +28,7 @@ import {
   UserRound,
   Users,
   X,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { SpaceLogo, SpaceMark } from "@/components/logo";
@@ -66,6 +68,7 @@ const sections: NavSection[] = [
       { label: "New deploy", href: "/deploy", icon: Rocket },
       { label: "AI assistant", href: "/assistant", icon: Sparkles },
       { label: "Deployments", href: "/deployments", icon: History },
+      { label: "Speed Insights", href: "/speed-insights", icon: Zap },
     ],
   },
   {
@@ -73,6 +76,7 @@ const sections: NavSection[] = [
     items: [
       { label: "Projects", href: "/projects", icon: FolderKanban },
       { label: "Applications", href: "/applications", icon: Boxes },
+      { label: "Domains", href: "/domains", icon: Globe2 },
       { label: "Databases", href: "/databases", icon: Database },
       { label: "Services", href: "/services", icon: Layers },
       { label: "Servers", href: "/servers", icon: Server },

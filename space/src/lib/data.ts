@@ -22,6 +22,10 @@ import type {
   AuditEventRow,
   CostPayload,
   SpaceAlertsPayload,
+  ApplicationDomains,
+  DomainsOverview,
+  SpeedInsightsPayload,
+  SpeedOverview,
 } from "./types";
 
 export type LoadResult<T> = T & { ok: boolean; error: string | null };
@@ -381,4 +385,35 @@ export async function getProfile(): Promise<LoadResult<{ profile: ProfilePayload
 export async function getAdminOverview(): Promise<LoadResult<{ overview: AdminOverview | null }>> {
   const res = await apiGet<AdminOverview>("/admin/overview");
   return { overview: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+
+export async function getApplicationDomains(
+  uuid: string,
+): Promise<LoadResult<{ data: ApplicationDomains | null }>> {
+  const res = await apiGet<ApplicationDomains>(
+    `/space/applications/${encodeURIComponent(uuid)}/domains`,
+  );
+  return { data: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getDomainsOverview(
+  verify = false,
+): Promise<LoadResult<{ data: DomainsOverview | null }>> {
+  const res = await apiGet<DomainsOverview>(`/space/domains${verify ? "?verify=1" : ""}`);
+  return { data: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getApplicationSpeedInsights(
+  uuid: string,
+): Promise<LoadResult<{ data: SpeedInsightsPayload | null }>> {
+  const res = await apiGet<SpeedInsightsPayload>(
+    `/space/applications/${encodeURIComponent(uuid)}/speed-insights`,
+  );
+  return { data: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getSpeedOverview(): Promise<LoadResult<{ data: SpeedOverview | null }>> {
+  const res = await apiGet<SpeedOverview>("/space/speed-insights");
+  return { data: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
 }

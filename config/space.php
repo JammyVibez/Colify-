@@ -75,6 +75,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Speed Insights
+    |--------------------------------------------------------------------------
+    |
+    | The region label shown in the Speed Insights UI. Audits run from the
+    | Space backend, so this is the location of the origin network.
+    |
+    */
+
+    'speed_region' => env('SPACE_SPEED_REGION', 'global'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Space UI paths
     |--------------------------------------------------------------------------
     |
@@ -93,6 +105,8 @@ return [
         'dashboard',
         'projects',
         'applications',
+        'domains',
+        'speed-insights',
         'databases',
         'servers',
         'deployments',

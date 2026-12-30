@@ -10,12 +10,14 @@ import {
   FileCode2,
   GitBranch,
   GitPullRequest,
+  Globe2,
   History,
   KeyRound,
   LayoutGrid,
   RotateCcw,
   Settings,
   Terminal,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Application, DeploymentRecord, EnvVar } from "@/lib/types";
@@ -31,6 +33,8 @@ import { ApplicationSettingsTab } from "./application-settings-tab";
 import { ApplicationRollbackTab } from "./application-rollback-tab";
 import { LiveMetrics } from "./live-metrics";
 import { ApplicationPreviewsTab } from "./application-previews-tab";
+import { DomainsTab } from "./domains-tab";
+import { SpeedInsightsTab } from "./speed-insights-tab";
 import { Button } from "@/components/ui/button";
 
 export function ApplicationTabs({
@@ -73,6 +77,14 @@ export function ApplicationTabs({
           <TabsTrigger value="overview">
             <LayoutGrid />
             Overview
+          </TabsTrigger>
+          <TabsTrigger value="domains">
+            <Globe2 />
+            Domains
+          </TabsTrigger>
+          <TabsTrigger value="speed">
+            <Zap />
+            Speed
           </TabsTrigger>
           <TabsTrigger value="metrics">
             <Activity />
@@ -251,6 +263,14 @@ export function ApplicationTabs({
             )}
           </section>
         </div>
+      </TabsContent>
+
+      <TabsContent value="domains">
+        <DomainsTab applicationUuid={application.uuid} />
+      </TabsContent>
+
+      <TabsContent value="speed">
+        <SpeedInsightsTab applicationUuid={application.uuid} />
       </TabsContent>
 
       <TabsContent value="metrics">

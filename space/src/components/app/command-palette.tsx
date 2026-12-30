@@ -10,6 +10,7 @@ import {
   Boxes,
   Database,
   Gauge,
+  Globe2,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -22,6 +23,7 @@ import {
   Users,
   FolderKanban,
   History,
+  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +88,8 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                   { icon: Rocket, label: "New deploy", href: "/deploy" },
                   { icon: FolderKanban, label: "Projects", href: "/projects" },
                   { icon: Boxes, label: "Applications", href: "/applications" },
+                  { icon: Globe2, label: "Domains", href: "/domains" },
+                  { icon: Zap, label: "Speed Insights", href: "/speed-insights" },
                   { icon: Database, label: "Databases", href: "/databases" },
                   { icon: Server, label: "Servers", href: "/servers" },
                   { icon: History, label: "Deployments", href: "/deployments" },

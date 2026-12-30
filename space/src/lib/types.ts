@@ -484,3 +484,123 @@ export type LiveSnapshot = {
   }[];
   cost: CostPayload;
 };
+
+export type DomainDns = {
+  status: string;
+  message: string;
+  resolved_ips: string[];
+  expected_ip: string | null;
+  cname: string | null;
+};
+
+export type DomainHttp = {
+  status: string;
+  status_code: number | null;
+  https: boolean;
+  response_ms: number | null;
+  final_url: string | null;
+  error: string | null;
+};
+
+export type DomainRecord = {
+  type: string;
+  name: string;
+  value: string;
+  description: string;
+};
+
+export type DomainRow = {
+  domain: string;
+  url: string | null;
+  host: string | null;
+  kind: "generated" | "custom" | string;
+  dns: DomainDns;
+  http: DomainHttp;
+  records: DomainRecord[];
+  overall: string;
+  is_primary: boolean;
+};
+
+export type ApplicationDomains = {
+  application: {
+    uuid: string;
+    name: string;
+    fqdn: string | null;
+    is_compose: boolean;
+  };
+  expected_ip: string | null;
+  domains: DomainRow[];
+  summary: {
+    total: number;
+    live: number;
+    pending: number;
+    action_required: number;
+  };
+};
+
+export type DomainsOverview = {
+  applications: ApplicationDomains[];
+  summary: {
+    applications: number;
+    domains: number;
+    live: number;
+    pending: number;
+    action_required: number;
+  };
+  verified: boolean;
+};
+
+export type SpeedAudit = {
+  uuid: string;
+  application_uuid: string;
+  url: string;
+  region: string | null;
+  status_code: number | null;
+  score: number;
+  grade: string;
+  ttfb_ms: number | null;
+  total_ms: number | null;
+  dns_ms: number | null;
+  connect_ms: number | null;
+  tls_ms: number | null;
+  size_bytes: number | null;
+  download_kbps: number | null;
+  http_version: string | null;
+  content_type: string | null;
+  cache_control: string | null;
+  content_encoding: string | null;
+  server: string | null;
+  error: string | null;
+  metrics: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type SpeedInsightsPayload = {
+  application: {
+    uuid: string;
+    name: string;
+    fqdn: string | null;
+  };
+  latest: SpeedAudit | null;
+  history: SpeedAudit[];
+  recommendations: string[];
+  region: string;
+};
+
+export type SpeedOverview = {
+  applications: {
+    uuid: string;
+    name: string;
+    status: string | null;
+    fqdn: string | null;
+    latest: SpeedAudit | null;
+    recommendations: string[];
+  }[];
+  summary: {
+    applications: number;
+    measured: number;
+    average_score: number | null;
+    fast: number;
+    needs_work: number;
+  };
+};
