@@ -9,4 +9,5 @@ enum BuildPackTypes: string
     case DOCKERFILE = 'dockerfile';
     case DOCKERCOMPOSE = 'dockercompose';
     case RAILPACK = 'railpack';
+    case ANDROID = 'android';
 }

@@ -129,3 +129,48 @@ it('installs a python project from pyproject.toml', function () {
         ->and($detected['suggested_start_command'])->toBeNull()
         ->and($detected['suggested_port'])->toBe(8000);
 });
+
+it('detects an Android app from its Gradle project', function () {
+    Http::fake([
+        'api.github.com/repos/acme/android/contents/app/build.gradle.kts*' => Http::response([
+            'encoding' => 'base64',
+            'content' => base64_encode('plugins { id("com.android.application") }'),
+        ]),
+        'api.github.com/repos/acme/android/contents*' => Http::response([
+            ['name' => 'settings.gradle.kts', 'type' => 'file'],
+            ['name' => 'build.gradle.kts', 'type' => 'file'],
+            ['name' => 'gradlew', 'type' => 'file'],
+            ['name' => 'app', 'type' => 'dir'],
+        ]),
+    ]);
+
+    $detected = SpaceGithub::detectBuildSettings('token', 'acme/android', 'main');
+
+    expect($detected['suggested_build_pack'])->toBe('android')
+        ->and($detected['suggested_port'])->toBe(80)
+        ->and($detected['suggested_build_command'])->toBe('testDebugUnitTest assembleDebug')
+        ->and($detected['has_android'])->toBeTrue();
+
+    expect(SpaceGithub::detectBuildPack('token', 'acme/android', 'main'))->toBe('android');
+});
+
+it('keeps a plain Gradle project on Railpack', function () {
+    Http::fake([
+        'api.github.com/repos/acme/java/contents/build.gradle*' => Http::response([
+            'encoding' => 'base64',
+            'content' => base64_encode('plugins { id("java") }'),
+        ]),
+        'api.github.com/repos/acme/java/contents*' => Http::response([
+            ['name' => 'settings.gradle', 'type' => 'file'],
+            ['name' => 'build.gradle', 'type' => 'file'],
+            ['name' => 'gradlew', 'type' => 'file'],
+        ]),
+    ]);
+
+    $detected = SpaceGithub::detectBuildSettings('token', 'acme/java', 'main');
+
+    expect($detected['suggested_build_pack'])->toBe('railpack')
+        ->and($detected['has_android'])->toBeFalse();
+
+    expect(SpaceGithub::detectBuildPack('token', 'acme/java', 'main'))->toBe('railpack');
+});

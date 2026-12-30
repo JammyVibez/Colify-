@@ -52,6 +52,7 @@ final class SpaceGithub
         return match (true) {
             in_array('dockerfile', $names, true) => 'dockerfile',
             in_array('docker-compose.yml', $names, true), in_array('docker-compose.yaml', $names, true), in_array('compose.yml', $names, true), in_array('compose.yaml', $names, true) => 'dockercompose',
+            self::isAndroidRepository($token, $fullName, $branch, $names) => 'android',
             in_array('index.html', $names, true) && ! in_array('package.json', $names, true) => 'static',
             default => 'railpack',
         };
@@ -123,6 +124,7 @@ final class SpaceGithub
         $hasDockerfile = in_array('dockerfile', $names, true);
         $hasCompose = (bool) array_intersect(['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml'], $names);
         $hasIndex = in_array('index.html', $names, true);
+        $hasAndroid = ! $hasDockerfile && ! $hasCompose && self::isAndroidRepository($token, $fullName, $branch, $names);
 
         $packageManager = match (true) {
             in_array('pnpm-lock.yaml', $names, true) => 'pnpm',
@@ -175,6 +177,7 @@ final class SpaceGithub
         $buildPack = match (true) {
             $hasDockerfile => 'dockerfile',
             $hasCompose => 'dockercompose',
+            $hasAndroid => 'android',
             $hasIndex && ! in_array('package.json', $names, true) && ! $composer => 'static',
             $staticSiteWithPackage => 'static',
             default => 'railpack',
@@ -186,6 +189,15 @@ final class SpaceGithub
             $build = null;
             $start = null;
             $label = 'Static site';
+        }
+
+        if ($buildPack === 'android') {
+            $framework = 'android';
+            $label = 'Android';
+            $port = 80;
+            $install = null;
+            $build = 'testDebugUnitTest assembleDebug';
+            $start = null;
         }
 
         $nodeVersion = null;
@@ -208,9 +220,67 @@ final class SpaceGithub
             'node_version' => $nodeVersion,
             'has_dockerfile' => $hasDockerfile,
             'has_compose' => $hasCompose,
+            'has_android' => $hasAndroid,
             'has_package_json' => in_array('package.json', $names, true),
             'has_composer' => $composer !== null,
         ];
+    }
+
+    /**
+     * Android projects are Gradle projects with an Android plugin, AndroidX,
+     * an Android SDK path, or an Android manifest. A plain Gradle project stays
+     * on Railpack.
+     *
+     * @param  list<string>  $names
+     */
+    private static function isAndroidRepository(string $token, string $fullName, string $branch, array $names): bool
+    {
+        $hasGradle = (bool) array_intersect(
+            ['settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts', 'gradlew'],
+            $names,
+        );
+        if (! $hasGradle) {
+            return false;
+        }
+
+        foreach (['gradle.properties', 'local.properties'] as $file) {
+            if (! in_array($file, $names, true)) {
+                continue;
+            }
+            $entry = self::contents($token, $fullName, $file, $branch);
+            $text = is_array($entry) ? self::fileText($entry) : null;
+            if ($text !== null && preg_match('/android\.(?:useAndroidX|enableJetifier)|sdk\.dir/i', $text) === 1) {
+                return true;
+            }
+        }
+
+        foreach ([
+            'app/src/main/AndroidManifest.xml',
+            'composeApp/src/androidMain/AndroidManifest.xml',
+            'app/build.gradle',
+            'app/build.gradle.kts',
+            'composeApp/build.gradle.kts',
+            'build.gradle',
+            'build.gradle.kts',
+        ] as $path) {
+            $entry = self::contents($token, $fullName, $path, $branch);
+            if ($entry === null) {
+                continue;
+            }
+            if (str_ends_with($path, 'AndroidManifest.xml')) {
+                if (isset($entry['encoding']) || isset($entry['content']) || isset($entry['download_url'])) {
+                    return true;
+                }
+
+                continue;
+            }
+            $text = self::fileText($entry);
+            if ($text !== null && preg_match('/com\.android|android\s*\{/i', $text) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -233,6 +303,7 @@ final class SpaceGithub
             'node_version' => null,
             'has_dockerfile' => false,
             'has_compose' => false,
+            'has_android' => false,
             'has_package_json' => false,
             'has_composer' => false,
         ];

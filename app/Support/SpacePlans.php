@@ -42,7 +42,7 @@ final class SpacePlans
             'features' => [
                 '25 applications',
                 '10 projects',
-                'Dockerfile, Compose, and Docker image deploys',
+                'Dockerfile, Compose, Docker image, and Android APK deploys',
                 'Any language or runtime',
                 'Preview deployments',
                 'AI deploy assistant',
@@ -61,7 +61,7 @@ final class SpacePlans
             'features' => [
                 'Unlimited applications',
                 'Unlimited projects',
-                'Dockerfile, Compose, and Docker image deploys',
+                'Dockerfile, Compose, Docker image, and Android APK deploys',
                 'Any language or runtime',
                 'AI deploy assistant',
                 'Single sign-on',
@@ -88,7 +88,7 @@ final class SpacePlans
     }
 
     /**
-     * Dockerfile, Docker Compose, and Docker image deploys are Pro features.
+     * Dockerfile, Docker Compose, Docker image, and Android builds are Pro features.
      */
     public static function allowsFullStack(?User $user): bool
     {
@@ -106,14 +106,14 @@ final class SpacePlans
         if ($user === null || ! self::isSpaceAccount($user)) {
             return null;
         }
-        if (! in_array($buildPack, ['dockerfile', 'dockercompose', 'dockerimage'], true)) {
+        if (! in_array($buildPack, ['dockerfile', 'dockercompose', 'dockerimage', 'android'], true)) {
             return null;
         }
         if (self::allowsFullStack($user)) {
             return null;
         }
 
-        $message = 'Full-stack deploys with a Dockerfile, Docker Compose, or a Docker image are part of the Pro plan.';
+        $message = 'Full-stack deploys with a Dockerfile, Docker Compose, a Docker image, or an Android build are part of the Pro plan.';
 
         return response()->json([
             'message' => $message,

@@ -21,7 +21,7 @@ function readError(body: Record<string, unknown>, fallback: string) {
   return fallback;
 }
 
-const buildPacks = ["railpack", "dockerfile", "static", "dockercompose"];
+const buildPacks = ["railpack", "dockerfile", "static", "dockercompose", "android"];
 
 export function ApplicationSettingsTab({ application }: { application: Application }) {
   const router = useRouter();

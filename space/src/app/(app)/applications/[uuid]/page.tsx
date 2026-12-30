@@ -58,7 +58,7 @@ export default async function ApplicationDetailPage({
 
       <div className="mb-7 flex min-w-0 flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 items-start gap-4">
-          <ResourceIcon type="application" size="lg" />
+          <ResourceIcon type={application.build_pack === "android" ? "android" : "application"} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-2.5">
               <h1 className="min-w-0 break-anywhere text-[26px] font-semibold tracking-[-0.03em] sm:text-[30px]">

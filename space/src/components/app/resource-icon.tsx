@@ -4,6 +4,7 @@ import {
   Database,
   Layers,
   Server,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ export function resourceIconFor(type?: string | null): LucideIcon {
   if (t.includes("redis") || t.includes("dragonfly") || t.includes("keydb")) return Layers;
   if (t.includes("service")) return Container;
   if (t.includes("server")) return Server;
+  if (t.includes("android")) return Smartphone;
   if (t.includes("application")) return Boxes;
   return Boxes;
 }

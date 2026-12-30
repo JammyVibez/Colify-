@@ -302,7 +302,7 @@ class SpaceGithubController extends Controller
         $data = $request->validate([
             'repo' => ['required', 'string', 'regex:/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/'],
             'branch' => ['nullable', 'string', 'max:255'],
-            'build_pack' => ['nullable', 'string', 'in:railpack,dockerfile,static,dockercompose'],
+            'build_pack' => ['nullable', 'string', 'in:railpack,dockerfile,static,dockercompose,android'],
             'name' => ['nullable', 'string', 'max:255'],
             'project_uuid' => ['required', 'string'],
             'environment_name' => ['nullable', 'string', 'max:255'],

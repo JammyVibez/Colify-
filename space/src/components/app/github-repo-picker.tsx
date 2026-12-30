@@ -14,7 +14,7 @@ export type BuildDetection = {
   package_manager?: string | null;
   monorepo?: boolean;
   suggested_root_directory?: string | null;
-  suggested_build_pack?: "railpack" | "dockerfile" | "static" | "dockercompose";
+  suggested_build_pack?: "railpack" | "dockerfile" | "static" | "dockercompose" | "android";
   suggested_port?: number | null;
   suggested_install_command?: string | null;
   suggested_build_command?: string | null;
@@ -22,12 +22,13 @@ export type BuildDetection = {
   node_version?: string | null;
   has_dockerfile?: boolean;
   has_compose?: boolean;
+  has_android?: boolean;
 };
 
 export type PickedRepo = {
   url: string;
   branch: string;
-  buildPack: "railpack" | "dockerfile" | "static" | "dockercompose";
+  buildPack: "railpack" | "dockerfile" | "static" | "dockercompose" | "android";
   fullName?: string;
   private?: boolean;
   detection?: BuildDetection;

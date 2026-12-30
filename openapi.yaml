@@ -326,7 +326,7 @@ paths:
                   description: 'Password or access token for HTTPS access to a private repository on a custom Git host (not github.com). It is stored encrypted and never returned.'
                 build_pack:
                   type: string
-                  enum: [nixpacks, railpack, static, dockerfile, dockercompose]
+                  enum: [nixpacks, railpack, static, dockerfile, dockercompose, android]
                   description: 'The build pack type.'
                 ports_exposes:
                   type: string
@@ -779,7 +779,7 @@ paths:
                   description: 'The destination UUID.'
                 build_pack:
                   type: string
-                  enum: [nixpacks, railpack, static, dockerfile, dockercompose]
+                  enum: [nixpacks, railpack, static, dockerfile, dockercompose, android]
                   description: 'The build pack type.'
                 name:
                   type: string
@@ -1228,7 +1228,7 @@ paths:
                   description: 'The destination UUID.'
                 build_pack:
                   type: string
-                  enum: [nixpacks, railpack, static, dockerfile, dockercompose]
+                  enum: [nixpacks, railpack, static, dockerfile, dockercompose, android]
                   description: 'The build pack type.'
                 name:
                   type: string
@@ -1675,7 +1675,7 @@ paths:
                   description: 'The destination UUID.'
                 build_pack:
                   type: string
-                  enum: [nixpacks, railpack, static, dockerfile, dockercompose]
+                  enum: [nixpacks, railpack, static, dockerfile, dockercompose, android]
                   description: 'The build pack type.'
                 name:
                   type: string
@@ -2973,7 +2973,7 @@ paths:
                   description: 'The ports to expose.'
                 build_pack:
                   type: string
-                  enum: [nixpacks, railpack, static, dockerfile, dockercompose]
+                  enum: [nixpacks, railpack, static, dockerfile, dockercompose, android]
                   description: 'The build pack type.'
                 name:
                   type: string
@@ -18679,6 +18679,7 @@ components:
             - static
             - dockerfile
             - dockercompose
+            - android
         static_image:
           type: string
           description: 'Static image used when static site is deployed.'

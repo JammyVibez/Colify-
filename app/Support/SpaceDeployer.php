@@ -70,8 +70,7 @@ final class SpaceDeployer
         $application->git_branch = $branch ?: 'main';
         $application->build_pack = $buildPack ?: 'railpack';
         $defaultPort = match ($application->build_pack) {
-            'static' => '80',
-            'dockercompose' => '80',
+            'static', 'dockercompose', 'android' => '80',
             default => '3000',
         };
         $application->ports_exposes = (string) ($settings['ports_exposes'] ?? $defaultPort);

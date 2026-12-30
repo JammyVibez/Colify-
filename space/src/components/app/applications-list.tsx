@@ -132,7 +132,7 @@ export function ApplicationsList({ apps }: { apps: Application[] }) {
                 >
                   <div className="pointer-events-none absolute -right-12 -top-14 size-36 rounded-full bg-primary/10 blur-3xl" />
                   <div className="relative flex items-start justify-between gap-3">
-                    <ResourceIcon type="application" size="lg" />
+                    <ResourceIcon type={app.build_pack === "android" ? "android" : "application"} size="lg" />
                     <ResourceStatusBadge status={app.status} />
                   </div>
 

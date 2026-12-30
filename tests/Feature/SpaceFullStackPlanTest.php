@@ -93,3 +93,28 @@ it('keeps ordinary framework deploys available on the free plan', function () {
         ->postJson('/api/v1/applications/public', $payload)
         ->assertCreated();
 });
+
+it('blocks Android builds on the free plan', function () {
+    $payload = publicDockerfilePayload();
+    $payload['build_pack'] = 'android';
+    $payload['name'] = 'android-app';
+
+    $this->withToken($this->token)
+        ->postJson('/api/v1/applications/public', $payload)
+        ->assertForbidden()
+        ->assertJsonPath('code', 'pro_feature')
+        ->assertJsonPath('feature', 'full_stack');
+});
+
+it('allows Android builds on the Pro plan', function () {
+    $this->user->forceFill(['space_plan' => 'pro'])->save();
+
+    $payload = publicDockerfilePayload();
+    $payload['build_pack'] = 'android';
+    $payload['name'] = 'android-app';
+
+    $this->withToken($this->token)
+        ->postJson('/api/v1/applications/public', $payload)
+        ->assertCreated()
+        ->assertJsonStructure(['uuid']);
+});

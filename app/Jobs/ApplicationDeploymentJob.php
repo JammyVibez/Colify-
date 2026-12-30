@@ -31,6 +31,7 @@ use App\Services\ComposeIncludeFlattener;
 use App\Services\DeploymentConfiguration\ApplicationConfigurationSnapshot;
 use App\Services\ImageScan\DeploymentImageScan;
 use App\Services\ImageScan\ResourceScans;
+use App\Support\AndroidBuildpack;
 use App\Support\RemoteSecretReferences;
 use App\Support\RemoteSecretValueFormatter;
 use App\Support\ValidationPatterns;
@@ -781,6 +782,8 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
             $this->deploy_nixpacks_buildpack();
         } elseif ($this->application->build_pack === 'railpack') {
             $this->deploy_railpack_buildpack();
+        } elseif ($this->application->build_pack === 'android') {
+            $this->deploy_android_buildpack();
         } else {
             throw new DeploymentException("Unsupported build pack: {$this->application->build_pack}");
         }
@@ -1665,6 +1668,37 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
 
         // Save runtime environment variables AFTER the build
         // This overwrites the build-time .env with ALL variables (build-time + runtime)
+        $this->save_runtime_environment_variables();
+
+        $this->push_to_docker_registry();
+        $this->rolling_update();
+    }
+
+    private function deploy_android_buildpack(): void
+    {
+        if ($this->use_build_server) {
+            $this->server = $this->build_server;
+        }
+        $this->application_deployment_queue->addLogEntry('Starting Android build of '.gitUrlWithoutCredentials($this->customRepository).":{$this->application->git_branch} to {$this->server->name}.");
+        $this->prepare_builder_image();
+        $this->check_git_if_build_needed();
+        $this->generate_image_names();
+        if (! $this->force_rebuild) {
+            $this->check_image_locally_or_remotely();
+            if ($this->should_skip_build()) {
+                return;
+            }
+        }
+        $this->validateDeploymentEnvironmentVariableKeys(buildsImage: true);
+        $this->clone_repository();
+        $this->cleanup_git();
+        if (blank($this->application->ports_exposes)) {
+            $this->application->ports_exposes = '80';
+        }
+        $this->generate_compose_file();
+
+        $this->save_buildtime_environment_variables();
+        $this->build_android_image();
         $this->save_runtime_environment_variables();
 
         $this->push_to_docker_registry();
@@ -3463,7 +3497,7 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
                 if (isDev()) {
                     $this->logEnvironmentFileKeys(self::BUILD_TIME_ENV_PATH, $environment_variables);
                 }
-            } elseif (in_array($this->build_pack, ['dockercompose', 'dockerfile', 'railpack', 'nixpacks'], true)) {
+            } elseif (in_array($this->build_pack, ['dockercompose', 'dockerfile', 'railpack', 'nixpacks', 'android'], true)) {
                 $this->application_deployment_queue->addLogEntry('Creating empty build-time .env file in /artifacts (no build-time variables defined).', hidden: true);
                 $this->execute_remote_command([
                     executeInDocker($this->deployment_uuid, 'touch '.self::BUILD_TIME_ENV_PATH),
@@ -3929,7 +3963,11 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
         if ($this->application->build_pack === 'dockerfile') {
             $this->add_build_env_variables_to_dockerfile();
         }
-        $this->build_pull_request_image();
+        if ($this->application->build_pack === 'android') {
+            $this->build_android_image($this->build_image_name);
+        } else {
+            $this->build_pull_request_image();
+        }
         $this->imageScan()->rememberDockerfileBaseImage();
 
         // This overwrites the build-time .env with ALL variables (build-time + runtime)
@@ -6088,6 +6126,47 @@ COPY ./nginx.conf /etc/nginx/conf.d/default.conf
             ]
         );
         $this->application_deployment_queue->addLogEntry('Building docker image completed.');
+    }
+
+    private function build_android_image(?string $imageName = null): void
+    {
+        $this->application_deployment_queue->addLogEntry('----------------------------------------');
+        $this->application_deployment_queue->addLogEntry('Android deployment. Building the APK and unit-test report.');
+        $this->application_deployment_queue->addLogEntry('The first build downloads the Android SDK, build-tools, and Gradle dependencies.');
+
+        $dockerfile = base64_encode(AndroidBuildpack::dockerfile($this->application->build_command));
+        $dockerfilePath = "{$this->workdir}/.coolify/android.Dockerfile";
+
+        $imageName ??= $this->production_image_name;
+
+        if ($this->dockerBuildkitSupported) {
+            $build_command = "DOCKER_BUILDKIT=1 docker build {$this->addHosts} --network host -f {$dockerfilePath} --progress plain -t {$imageName} {$this->workdir}";
+        } else {
+            $build_command = "docker build {$this->addHosts} --network host -f {$dockerfilePath} -t {$imageName} {$this->workdir}";
+        }
+
+        $base64_build_command = base64_encode($build_command);
+        $this->execute_remote_command(
+            [
+                executeInDocker($this->deployment_uuid, "mkdir -p {$this->workdir}/.coolify"),
+            ],
+            [
+                executeInDocker($this->deployment_uuid, "rm -f {$dockerfilePath} && echo '{$dockerfile}' | base64 -d | tee {$dockerfilePath} > /dev/null"),
+            ],
+            [
+                executeInDocker($this->deployment_uuid, "echo '{$base64_build_command}' | base64 -d | tee ".self::BUILD_SCRIPT_PATH.' > /dev/null'),
+                'hidden' => true,
+            ],
+            [
+                executeInDocker($this->deployment_uuid, 'cat '.self::BUILD_SCRIPT_PATH),
+                'hidden' => true,
+            ],
+            [
+                executeInDocker($this->deployment_uuid, 'bash '.self::BUILD_SCRIPT_PATH),
+                'hidden' => true,
+            ]
+        );
+        $this->application_deployment_queue->addLogEntry('Android build completed.');
     }
 
     /**

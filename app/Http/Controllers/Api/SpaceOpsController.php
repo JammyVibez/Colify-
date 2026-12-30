@@ -528,6 +528,7 @@ class SpaceOpsController extends Controller
             'suggested_start_command' => null,
             'suggested_root_directory' => null,
             'monorepo' => false,
+            'has_android' => false,
         ];
 
         $provider = $data['provider'];

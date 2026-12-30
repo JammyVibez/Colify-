@@ -21,6 +21,7 @@ import {
   Rocket,
   Server,
   SlidersHorizontal,
+  Smartphone,
   Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -35,7 +36,7 @@ import type { PlanId, Project, Server as PlatformServer } from "@/lib/types";
 import { resourceState } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-type BuildPack = "railpack" | "dockerfile" | "static" | "dockercompose";
+type BuildPack = "railpack" | "dockerfile" | "static" | "dockercompose" | "android";
 
 const buildPacks: {
   id: BuildPack;
@@ -70,6 +71,13 @@ const buildPacks: {
     label: "Docker Compose",
     description: "Ship a multi-container stack.",
     icon: Layers,
+    pro: true,
+  },
+  {
+    id: "android",
+    label: "Android",
+    description: "Build an APK and unit-test report with the Android SDK.",
+    icon: Smartphone,
     pro: true,
   },
 ];
@@ -179,11 +187,11 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
     updateRepo(picked.url);
     setPickedFullName(picked.fullName ?? null);
     setBranch(picked.branch || "main");
-    const lockedPack = picked.buildPack === "dockerfile" || picked.buildPack === "dockercompose";
+    const lockedPack = picked.buildPack === "dockerfile" || picked.buildPack === "dockercompose" || picked.buildPack === "android";
     if (lockedPack && !pro) {
       setBuildPack("railpack");
-      toast.info("This repository uses a Dockerfile", {
-        description: "Dockerfile deploys are part of Pro. Space will try auto-detect for now.",
+      toast.info("This repository needs a Pro build pack", {
+        description: "Dockerfile, Compose, and Android builds are part of Pro. Space will try auto-detect for now.",
       });
     } else {
       setBuildPack(picked.buildPack);
@@ -638,13 +646,13 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
                           type="button"
                           onClick={() => {
                             if (locked) {
-                              toast.info("Dockerfile and Compose builds are part of Pro", {
+                              toast.info("Dockerfile, Compose, and Android builds are part of Pro", {
                                 description: "Upgrade to deploy any language or multi-container stack.",
                               });
                               return;
                             }
                             setBuildPack(pack.id);
-                            if (pack.id === "static") {
+                            if (pack.id === "static" || pack.id === "android") {
                               setPortsExposes("80");
                             } else if (portsExposes === "80") {
                               setPortsExposes("");
