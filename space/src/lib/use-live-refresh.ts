@@ -39,7 +39,7 @@ export function useLiveRefresh(intervalMs = 15_000, enabled = true) {
   }, [enabled, router, signature]);
 
   React.useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || connected) return;
     const tick = () => {
       if (document.visibilityState === "visible") {
         router.refresh();
@@ -54,7 +54,7 @@ export function useLiveRefresh(intervalMs = 15_000, enabled = true) {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [router, intervalMs, enabled]);
+  }, [router, intervalMs, enabled, connected]);
 
   return { connected, snapshot };
 }

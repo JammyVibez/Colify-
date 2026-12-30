@@ -16,6 +16,7 @@ export function useSpaceLive(enabled = true) {
     let cancelled = false;
     let controller: AbortController | null = null;
     let retry: number | null = null;
+    let retryDelay = 3000;
 
     const connect = async () => {
       controller = new AbortController();
@@ -27,6 +28,7 @@ export function useSpaceLive(enabled = true) {
         });
         if (!res.ok || !res.body) throw new Error("Live stream unavailable");
         setConnected(true);
+        retryDelay = 3000;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -56,9 +58,10 @@ export function useSpaceLive(enabled = true) {
         }
       } catch {
         setConnected(false);
+        retryDelay = Math.min(retryDelay * 2, 30_000);
       } finally {
         if (!cancelled) {
-          retry = window.setTimeout(() => void connect(), 3000);
+          retry = window.setTimeout(() => void connect(), retryDelay);
         }
       }
     };

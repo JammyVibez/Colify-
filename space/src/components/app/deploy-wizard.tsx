@@ -219,6 +219,8 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
     setPhase("launching");
     setStepIndex(0);
 
+    let appUuid: string | null = null;
+
     try {
       let targetProjectUuid = projectUuid;
 
@@ -282,6 +284,7 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
         throw new Error(createData.error || createData.message || "Could not create the application.");
       }
       setCreatedUuid(createData.uuid);
+      appUuid = createData.uuid;
 
       setStepIndex(1);
       const deployRes = await fetch("/api/coolify/deploy", {
@@ -310,8 +313,20 @@ export function DeployWizard({ initialRepo, projects, servers, error: loadError 
       setPhase("done");
       toast.success("Deployment queued", { description: `${appName} is building now.` });
       router.refresh();
+      router.push(`/applications/${encodeURIComponent(createData.uuid)}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Something went wrong.";
+      if (appUuid) {
+        setError(message);
+        setQueueMessage(message);
+        setDeployStatus("failed");
+        setPhase("done");
+        toast.error("Application created", {
+          description: "The deploy did not queue. Open the application and retry.",
+        });
+        router.refresh();
+        return;
+      }
       setError(message);
       setPhase("form");
       toast.error("Launch failed", { description: message });

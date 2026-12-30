@@ -26,7 +26,7 @@ class SpaceUsageController extends Controller
         $definition = SpacePlans::PLANS[$plan] ?? SpacePlans::PLANS['free'];
 
         $projects = Project::query()->where('team_id', $teamId)->get();
-        $applications = Application::query()->where('team_id', $teamId)->count();
+        $applications = Application::ownedByCurrentTeamAPI($teamId)->count();
         $services = Service::query()
             ->whereHas('environment.project', fn ($query) => $query->where('team_id', $teamId))
             ->count();

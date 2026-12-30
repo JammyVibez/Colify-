@@ -40,7 +40,7 @@ final class SpaceCosts
         $plan = SpacePlans::forUser($user);
         $planPrice = SpacePlans::PLANS[$plan]['price'] ?? 0;
         $projects = Project::query()->where('team_id', $teamId)->get();
-        $applications = Application::query()->where('team_id', $teamId)->count();
+        $applications = Application::ownedByCurrentTeamAPI($teamId)->count();
         $databases = $projects->sum(fn (Project $project) => $project->databases()->count());
         $services = Service::query()
             ->whereHas('environment.project', fn ($query) => $query->where('team_id', $teamId))

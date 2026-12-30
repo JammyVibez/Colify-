@@ -282,7 +282,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const live = useLiveRefresh(15_000);
+  const live = useLiveRefresh(30_000);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
 

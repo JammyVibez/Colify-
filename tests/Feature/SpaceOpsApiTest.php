@@ -7,6 +7,7 @@ use App\Models\EnvironmentVariable;
 use App\Models\InstanceSettings;
 use App\Models\Project;
 use App\Models\Server;
+use App\Models\Service;
 use App\Models\SpaceBudget;
 use App\Models\StandaloneDocker;
 use App\Models\StandalonePostgresql;
@@ -69,6 +70,43 @@ it('shows a transparent monthly cost estimate', function () {
             'budget' => ['monthly_budget_cents', 'alert_percent', 'used_percent', 'cap_reached'],
             'suggestions',
         ]);
+});
+
+it('counts applications in the cost estimate without a team column on applications', function () {
+    [$response, $user] = spaceOpsRegister('cost-app@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Cost Project'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    Application::factory()->create([
+        'name' => 'cost-app',
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+    ]);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/space/ops/cost')
+        ->assertOk()
+        ->assertJsonPath('line_items.1.id', 'applications')
+        ->assertJsonPath('line_items.1.quantity', 1);
+});
+
+it('reports application usage without a team column on applications', function () {
+    [$response, $user] = spaceOpsRegister('usage-app@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Usage Project'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    Application::factory()->create([
+        'name' => 'usage-app',
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+    ]);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/usage')
+        ->assertOk()
+        ->assertJsonPath('usage.applications', 1);
 });
 
 it('lets a team admin set a budget and spend cap', function () {
@@ -373,4 +411,24 @@ it('lets the AI assistant open a preview and recover the latest release', functi
         ->assertOk()
         ->assertJsonPath('action', 'rollback')
         ->assertJsonPath('data.commit', 'v2');
+});
+
+it('includes services in the live snapshot without selecting a virtual status column', function () {
+    [$response, $user] = spaceOpsRegister('live-service@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Live Service Project'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $environment = $project->environments()->firstOrFail();
+
+    Service::factory()->create([
+        'name' => 'live-service',
+        'environment_id' => $environment->id,
+    ]);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/space/ops/live?once=1')
+        ->assertOk()
+        ->assertJsonCount(1, 'services')
+        ->assertJsonPath('services.0.name', 'live-service');
 });

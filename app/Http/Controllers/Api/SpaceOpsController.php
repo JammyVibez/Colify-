@@ -689,12 +689,16 @@ class SpaceOpsController extends Controller
         ], 201);
     }
 
-    public function live(Request $request): StreamedResponse
+    public function live(Request $request): StreamedResponse|JsonResponse
     {
         $teamId = $this->teamId();
         $user = $request->user();
         if ($teamId === null || ! $user) {
             abort(401);
+        }
+
+        if ($request->boolean('once')) {
+            return response()->json($this->livePayload($teamId, $user));
         }
 
         return response()->stream(function () use ($teamId, $user): void {
@@ -771,7 +775,7 @@ class SpaceOpsController extends Controller
 
         $services = Service::query()
             ->whereHas('environment.project', fn ($query) => $query->where('team_id', $teamId))
-            ->get(['uuid', 'name', 'status'])
+            ->get(['uuid', 'name'])
             ->map(fn (Service $service): array => [
                 'uuid' => $service->uuid,
                 'name' => $service->name,
