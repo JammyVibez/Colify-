@@ -926,7 +926,7 @@ class SpaceOpsController extends Controller
             ? collect()
             : Service::query()
                 ->whereIn('environment_id', $environmentIds)
-                ->select('uuid', 'name', 'description', 'status', 'created_at', 'updated_at')
+                ->select('uuid', 'name', 'description', 'created_at', 'updated_at')
                 ->get()
                 ->map(fn (Service $service) => [
                     'uuid' => $service->uuid,

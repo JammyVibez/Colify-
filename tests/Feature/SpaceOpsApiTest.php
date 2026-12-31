@@ -619,6 +619,11 @@ it('returns the dashboard overview and recent deployments in one request each', 
         'status' => 'running:healthy',
     ]);
 
+    Service::factory()->create([
+        'name' => 'overview-service',
+        'environment_id' => $project->environments()->firstOrFail()->id,
+    ]);
+
     ApplicationDeploymentQueue::query()->create([
         'application_id' => (string) $application->id,
         'deployment_uuid' => 'deploy-overview-1',
@@ -636,6 +641,8 @@ it('returns the dashboard overview and recent deployments in one request each', 
         ->assertJsonPath('team.name', $project->team->name)
         ->assertJsonCount(1, 'applications')
         ->assertJsonPath('applications.0.name', 'overview-app')
+        ->assertJsonCount(1, 'services')
+        ->assertJsonPath('services.0.name', 'overview-service')
         ->assertJsonCount(1, 'projects')
         ->assertJsonPath('projects.0.environments.0.name', 'production')
         ->assertJsonCount(24, 'activity')
