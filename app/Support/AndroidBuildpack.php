@@ -325,8 +325,14 @@ RUN --mount=type=cache,target=/home/gradle/.gradle,sharing=locked __ANDROID_GRAD
 RUN --mount=type=cache,target=/home/gradle/.gradle,sharing=locked __ANDROID_GRADLE_TEST__ || true
 
 RUN mkdir -p /out/apk /out/tests \
-    && find . -type f -name '*.apk' -exec cp {} /out/apk/ \; \
+    && find . -path '*/build/outputs/apk/*/*.apk' -type f -exec cp {} /out/apk/ \; \
+    && if [ -z "$(ls -A /out/apk)" ]; then find . -type f -name '*.apk' -exec cp {} /out/apk/ \;; fi \
     && find . -path '*/build/reports/tests/*' -type f -exec cp --parents {} /out/tests/ \;
+
+RUN APK="$(find /out/apk -type f -name '*.apk' | head -n 1)" \
+    && if [ -n "$APK" ] && "$ANDROID_SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -q 'testOnly.*true'; then \
+        echo 'APK is marked testOnly and cannot be installed from a browser'; exit 1; \
+    fi
 
 RUN printf '%s' '__ARTIFACT_PAGE_BASE64__' | base64 -d > /out/index.html
 
@@ -375,8 +381,9 @@ DOCKERFILE);
 
         $command = str_replace(["\r", "\n"], ' ', $command);
         $command = preg_replace('/^(?:\.\/)?gradlew?\s*/', '', $command) ?? $command;
+        $command = preg_replace('/\s*-Pandroid\.injected\.testOnly(?:=\S+)?/', '', $command) ?? $command;
 
-        $flags = '--no-daemon --no-parallel --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=512m" -Dkotlin.daemon.jvmargs="-Xmx1536m"';
+        $flags = '--no-daemon --no-parallel --max-workers=2 -Pandroid.injected.testOnly=false -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=512m" -Dkotlin.daemon.jvmargs="-Xmx1536m"';
 
         return 'if [ -x ./gradlew ]; then ./gradlew '.$flags.' '.$command.'; else gradle '.$flags.' '.$command.'; fi';
     }

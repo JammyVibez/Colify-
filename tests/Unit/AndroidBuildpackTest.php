@@ -15,6 +15,8 @@ it('builds an Android image with the SDK, NDK, CMake, and the default Gradle tas
         ->toContain('assembleDebug')
         ->toContain('testDebugUnitTest')
         ->toContain('--no-parallel --max-workers=2')
+        ->toContain('-Pandroid.injected.testOnly=false')
+        ->toContain("find . -path '*/build/outputs/apk/*/*.apk'")
         ->toContain('--mount=type=cache,target=/home/gradle/.gradle')
         ->toContain('FROM nginx:1.27-alpine')
         ->toContain('application/vnd.android.package-archive');
@@ -32,10 +34,18 @@ it('wraps a Gradle task with the wrapper fallback and memory limits', function (
     $dockerfile = AndroidBuildpack::dockerfile('assembleRelease');
 
     expect($dockerfile)
-        ->toContain('if [ -x ./gradlew ]; then ./gradlew --no-daemon --no-parallel --max-workers=2')
+        ->toContain('if [ -x ./gradlew ]; then ./gradlew --no-daemon --no-parallel --max-workers=2 -Pandroid.injected.testOnly=false')
         ->toContain('else gradle --no-daemon --no-parallel --max-workers=2')
         ->toContain('-Xmx2048m')
         ->toContain('-Xmx1536m');
+});
+
+it('does not allow a test-only APK build', function () {
+    $dockerfile = AndroidBuildpack::dockerfile('assembleDebug -Pandroid.injected.testOnly=true');
+
+    expect($dockerfile)
+        ->not->toContain('-Pandroid.injected.testOnly=true')
+        ->toContain('-Pandroid.injected.testOnly=false');
 });
 
 it('serves a polished artifact page with the APK and test report', function () {
