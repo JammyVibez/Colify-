@@ -104,13 +104,17 @@ function DeployPulse({
             {deployment.commit_message || (isActive ? "Build is running. Open the live logs to follow every step." : "The latest build has finished.")}
           </p>
 
-          <div className="mt-4 overflow-hidden rounded-full bg-surface-3">
-            <motion.div
-              initial={{ width: "8%" }}
-              animate={{ width: isActive ? "72%" : "100%" }}
-              transition={{ duration: isActive ? 1.6 : 0.7, ease: easeOut }}
-              className={`h-1 rounded-full ${isActive ? "bg-emerald-400/80" : "bg-foreground/70"}`}
-            />
+          <div className="relative mt-4 h-1 overflow-hidden rounded-full bg-surface-3">
+            {isActive ? (
+              <motion.div
+                initial={{ x: "-40%" }}
+                animate={{ x: "140%" }}
+                transition={{ repeat: Infinity, duration: 1.8, ease: "easeInOut" }}
+                className="h-full w-1/3 rounded-full bg-emerald-400/80"
+              />
+            ) : (
+              <div className="h-full w-full rounded-full bg-foreground/70" />
+            )}
           </div>
 
           <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">

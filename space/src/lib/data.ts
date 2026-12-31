@@ -7,6 +7,7 @@ import type {
   Database,
   DeployActivityPoint,
   DeploymentRecord,
+  DeploymentQueueSummary,
   EnvVar,
   Environment,
   Project,
@@ -79,6 +80,7 @@ type DashboardOverviewResponse = {
   servers?: Server[];
   deployments?: unknown;
   activity?: DeployActivityPoint[];
+  build_queue?: DeploymentQueueSummary;
   generated_at?: string;
 };
 
@@ -107,6 +109,7 @@ export async function getDashboardData(): Promise<LoadResult<DashboardData>> {
     projects: asArray<Project>(res.data.projects),
     deployments: extractDeployments(res.data.deployments),
     activity: asArray<DeployActivityPoint>(res.data.activity),
+    build_queue: res.data.build_queue,
     team: res.data.team ?? null,
     ok: true,
     error: null,

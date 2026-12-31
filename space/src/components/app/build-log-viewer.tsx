@@ -23,19 +23,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DeployStatusBadge } from "./status-badge";
+import { DeploymentProgressPanel } from "./deployment-progress-panel";
+import { useDeploymentStream } from "@/lib/use-deployment-stream";
+import type { DeploymentLogLine } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type LogEntry = {
-  output: string;
-  type: string;
-  timestamp?: string;
-  command?: string | null;
-  order?: number;
-};
-
-const ACTIVE_STATUSES = new Set(["queued", "in_progress", "running"]);
-
-function normalizeEntry(item: unknown): LogEntry[] {
+function normalizeEntry(item: unknown): DeploymentLogLine[] {
   if (typeof item === "string") {
     return item ? [{ output: item, type: "stdout" }] : [];
   }
@@ -56,7 +49,7 @@ function normalizeEntry(item: unknown): LogEntry[] {
   ];
 }
 
-function parseLogs(raw: unknown): LogEntry[] {
+function parseLogs(raw: unknown): DeploymentLogLine[] {
   if (Array.isArray(raw)) return raw.flatMap(normalizeEntry);
   if (typeof raw !== "string") return [];
 
@@ -75,7 +68,7 @@ function parseLogs(raw: unknown): LogEntry[] {
     : [];
 }
 
-function isErrorEntry(entry: LogEntry) {
+function isErrorEntry(entry: DeploymentLogLine) {
   return /\b(error|failed|failure|exception|fatal|panic|traceback)\b|npm ERR|ELIFECYCLE|exit code [1-9]/i.test(
     `${entry.command ?? ""} ${entry.output}`,
   );
@@ -120,7 +113,7 @@ export function BuildLogViewer({
   initialStatus?: string | null;
   applicationName?: string | null;
 }) {
-  const [entries, setEntries] = React.useState<LogEntry[]>(() => parseLogs(initialLogs));
+  const [entries, setEntries] = React.useState<DeploymentLogLine[]>(() => parseLogs(initialLogs));
   const [status, setStatus] = React.useState<string | null>(initialStatus ?? null);
   const [query, setQuery] = React.useState("");
   const [errorsOnly, setErrorsOnly] = React.useState(false);
@@ -128,9 +121,9 @@ export function BuildLogViewer({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState<"all" | "errors" | null>(null);
+  const active = ["queued", "in_progress", "running"].includes(String(status ?? "").toLowerCase());
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
-
-  const active = ACTIVE_STATUSES.has(String(status ?? "").toLowerCase());
+  const { progress, connected, error: streamError } = useDeploymentStream(deploymentUuid, open);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -161,11 +154,11 @@ export function BuildLogViewer({
   }, [open, load]);
 
   React.useEffect(() => {
-    if (!open || !active) return;
-    const timer = window.setInterval(() => void load(), 2500);
-
-    return () => window.clearInterval(timer);
-  }, [open, active, load]);
+    if (!progress) return;
+    setStatus(progress.status);
+    if (progress.logs) setEntries(parseLogs(progress.logs));
+    setError(null);
+  }, [progress]);
 
   const filtered = React.useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -230,6 +223,18 @@ export function BuildLogViewer({
           </div>
         </DialogHeader>
 
+        {progress ? (
+          <div className="border-b border-border px-5 py-2.5">
+            <DeploymentProgressPanel progress={progress} compact />
+            {connected && !progress.is_final ? (
+              <p className="mt-1.5 flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground">
+                <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+                live stream
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-1 px-5 py-2.5">
           <div className="relative min-w-[180px] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -268,9 +273,9 @@ export function BuildLogViewer({
           </div>
         </div>
 
-        {error && (
+        {(error || streamError) && (
           <p className="border-b border-destructive/30 bg-destructive/5 px-5 py-2.5 text-[12px] text-destructive">
-            {error}
+            {error || streamError}
           </p>
         )}
 
@@ -331,7 +336,7 @@ export function BuildLogViewer({
             {query || errorsOnly
               ? `${filtered.length} of ${entries.length} lines`
               : `${entries.length} lines`}
-            {active ? " · streaming every 2.5s" : ""}
+            {active ? " · live stream" : ""}
           </span>
           <span className="flex items-center gap-1.5">
             <Badge variant="outline" className="font-mono text-[9.5px]">

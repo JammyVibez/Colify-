@@ -77,6 +77,61 @@ export type Service = {
   [key: string]: unknown;
 };
 
+export type DeploymentLogLine = {
+  output: string;
+  type: string;
+  timestamp?: string;
+  command?: string | null;
+  order?: number;
+};
+
+export type DeploymentQueueState = {
+  state: string;
+  position: number | null;
+  ahead: number;
+  queued: number;
+  running: number;
+  capacity: number | null;
+  slots_available: number | null;
+  reason: string | null;
+};
+
+export type DeploymentQueueSummary = {
+  running: number;
+  queued: number;
+  capacity: number | null;
+  slots_available: number | null;
+  servers: {
+    uuid: string;
+    name: string;
+    running: number;
+    queued: number;
+    capacity: number;
+  }[];
+};
+
+export type DeploymentProgress = {
+  uuid: string;
+  application_uuid: string | null;
+  application_name: string | null;
+  status: string;
+  stage: string;
+  stage_label: string;
+  is_final: boolean;
+  commit: string | null;
+  commit_message: string | null;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  updated_at: string | null;
+  elapsed_seconds: number;
+  queue: DeploymentQueueState;
+  latest_log: string | null;
+  log_count: number;
+  logs_truncated: boolean;
+  logs: DeploymentLogLine[] | null;
+};
+
 export type DeploymentRecord = {
   uuid: string;
   application_uuid?: string | null;
@@ -90,6 +145,7 @@ export type DeploymentRecord = {
   finished_at?: string | null;
   duration_seconds?: number | null;
   logs?: string | unknown[] | null;
+  queue?: DeploymentQueueState | null;
   [key: string]: unknown;
 };
 
@@ -135,6 +191,7 @@ export type DashboardData = {
   projects: Project[];
   deployments: DeploymentRecord[];
   activity: DeployActivityPoint[];
+  build_queue?: DeploymentQueueSummary;
   team: Team | null;
 };
 
@@ -534,6 +591,7 @@ export type MigrationPlan = {
 export type LiveSnapshot = {
   at: string;
   deployments: DeploymentRecord[];
+  build_queue?: DeploymentQueueSummary;
   alerts: Pick<SpaceAlertEvent, "uuid" | "severity" | "title" | "created_at">[];
   applications: { uuid: string; name: string; status: string | null; fqdn: string | null }[];
   services: { uuid: string; name: string; status: string | null }[];

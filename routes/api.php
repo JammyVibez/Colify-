@@ -124,6 +124,7 @@ Route::group([
     Route::post('/space/applications/{uuid}/speed-insights/run', [SpaceSpeedInsightsController::class, 'run'])->middleware(['api.ability:write', 'throttle:20,1']);
     Route::get('/space/ops/overview', [SpaceOpsController::class, 'overview'])->middleware(['api.ability:read']);
     Route::get('/space/ops/deployments', [SpaceOpsController::class, 'recentDeployments'])->middleware(['api.ability:read']);
+    Route::get('/space/ops/deployments/{uuid}/stream', [SpaceOpsController::class, 'deploymentProgress'])->middleware(['api.ability:read']);
     Route::get('/space/ops/live', [SpaceOpsController::class, 'live'])->middleware(['api.ability:read']);
     Route::get('/space/ops/logs/{uuid}', [SpaceOpsController::class, 'logsStream'])->middleware(['api.ability:read']);
     Route::get('/space/github', [SpaceGithubController::class, 'show'])->middleware(['api.ability:read']);

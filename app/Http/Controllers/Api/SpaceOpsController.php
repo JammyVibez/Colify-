@@ -28,6 +28,7 @@ use App\Models\StandaloneSqlite;
 use App\Models\User;
 use App\Support\SpaceCosts;
 use App\Support\SpaceDeployer;
+use App\Support\SpaceDeploymentProgress;
 use App\Support\SpaceGithub;
 use App\Support\SpacePlans;
 use Illuminate\Http\Client\PendingRequest;
@@ -545,6 +546,79 @@ class SpaceOpsController extends Controller
         ]);
     }
 
+    /**
+     * The live progress of one deployment: queue position, elapsed time, current stage,
+     * and the log tail. Without ?once=1 it stays open as server-sent events and ends
+     * when the deployment reaches a final status.
+     */
+    public function deploymentProgress(Request $request, string $uuid): StreamedResponse|JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            abort(401);
+        }
+
+        $deployment = $this->deploymentForTeam($teamId, $uuid);
+        if (! $deployment || ! $deployment->application) {
+            abort(404);
+        }
+        $this->authorize('view', $deployment->application);
+
+        if ($request->boolean('once')) {
+            return response()->json(SpaceDeploymentProgress::payload($deployment));
+        }
+
+        return response()->stream(function () use ($teamId, $uuid): void {
+            @set_time_limit(0);
+            echo "retry: 2000\n\n";
+            $last = null;
+            $lastLogSignature = null;
+
+            for ($tick = 0; $tick < 45; $tick++) {
+                if (connection_aborted()) {
+                    break;
+                }
+
+                $deployment = $this->deploymentForTeam($teamId, $uuid);
+                if (! $deployment) {
+                    echo "event: error\ndata: ".json_encode(['error' => 'Deployment not found.'])."\n\n";
+                    @ob_flush();
+                    flush();
+                    break;
+                }
+
+                $payload = SpaceDeploymentProgress::payload($deployment);
+                $logSignature = $payload['log_count'].'|'.$payload['latest_log'];
+                if ($lastLogSignature !== null && $logSignature === $lastLogSignature) {
+                    $payload['logs'] = null;
+                }
+                $lastLogSignature = $logSignature;
+                $encoded = json_encode($payload, JSON_UNESCAPED_SLASHES);
+                if ($encoded !== false && $encoded !== $last) {
+                    echo "event: snapshot\n";
+                    echo 'data: '.$encoded."\n\n";
+                    $last = $encoded;
+                } else {
+                    echo "event: heartbeat\n";
+                    echo 'data: '.json_encode(['at' => now()->toIso8601String()])."\n\n";
+                }
+
+                @ob_flush();
+                flush();
+
+                if ($payload['is_final']) {
+                    break;
+                }
+                sleep(2);
+            }
+        }, 200, [
+            'Content-Type' => 'text/event-stream',
+            'Cache-Control' => 'no-cache, no-transform',
+            'Connection' => 'keep-alive',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
     public function branchDatabase(Request $request, string $uuid): JsonResponse
     {
         $teamId = $this->teamId();
@@ -971,6 +1045,7 @@ class SpaceOpsController extends Controller
             'servers' => $servers->values(),
             'deployments' => $deployments->values(),
             'activity' => $activity,
+            'build_queue' => SpaceDeploymentProgress::queueSummary($teamId),
             'generated_at' => now()->toIso8601String(),
         ]);
     }
@@ -1029,7 +1104,10 @@ class SpaceOpsController extends Controller
                 'updated_at' => optional($deployment->updated_at)?->toIso8601String(),
             ])->values();
 
-        return response()->json(['deployments' => $deployments]);
+        return response()->json([
+            'deployments' => $deployments,
+            'build_queue' => SpaceDeploymentProgress::queueSummary($teamId),
+        ]);
     }
 
     public function live(Request $request): StreamedResponse|JsonResponse
@@ -1145,6 +1223,7 @@ class SpaceOpsController extends Controller
             'applications' => $applications,
             'services' => $services,
             'previews' => $previews,
+            'build_queue' => SpaceDeploymentProgress::queueSummary($teamId),
             'cost' => SpaceCosts::estimate($user, $teamId),
         ];
     }
@@ -1246,6 +1325,16 @@ class SpaceOpsController extends Controller
         $teamId = getTeamIdFromToken();
 
         return is_null($teamId) ? null : (int) $teamId;
+    }
+
+    private function deploymentForTeam(int $teamId, string $uuid): ?ApplicationDeploymentQueue
+    {
+        return ApplicationDeploymentQueue::query()
+            ->ownedByTeam($teamId)
+            ->visibleToCurrentActor()
+            ->with('application')
+            ->where('deployment_uuid', $uuid)
+            ->first();
     }
 
     /**

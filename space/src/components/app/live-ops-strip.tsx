@@ -12,6 +12,9 @@ export function LiveOpsStrip() {
   const queued = snapshot?.deployments.filter((deployment) => deployment.status === "queued").length ?? 0;
   const alerts = snapshot?.alerts.length ?? 0;
   const forecast = snapshot ? `$${(snapshot.cost.forecast_cents / 100).toFixed(2)}` : "—";
+  const capacity = snapshot?.build_queue?.capacity ?? null;
+  const available = snapshot?.build_queue?.slots_available ?? null;
+  const busySlots = capacity !== null && available !== null ? capacity - available : null;
 
   return (
     <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
@@ -25,6 +28,11 @@ export function LiveOpsStrip() {
           <p className="mt-0.5 text-[12.5px] font-semibold tabular-nums leading-tight sm:text-[14px]">
             {running} running <span className="font-normal text-muted-foreground">· {queued} queued</span>
           </p>
+          {capacity !== null && busySlots !== null ? (
+            <p className="mt-0.5 hidden font-mono text-[9px] text-muted-foreground sm:block">
+              {busySlots}/{capacity} build slots
+            </p>
+          ) : null}
         </div>
         <Link href="/deployments" className="hidden text-muted-foreground transition-colors hover:text-foreground sm:ml-auto sm:block">
           <ArrowUpRight className="size-3.5" />

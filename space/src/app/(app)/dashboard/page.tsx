@@ -76,7 +76,9 @@ export default async function DashboardPage() {
     at: deployment.created_at,
   }));
 
-  const queue = data.deployments.filter((deployment) => deploymentKind(deployment.status) === "queued").length;
+  const queue =
+    data.build_queue?.queued ??
+    data.deployments.filter((deployment) => deploymentKind(deployment.status) === "queued").length;
 
   return (
     <div>

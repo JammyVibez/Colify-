@@ -650,6 +650,150 @@ it('returns the dashboard overview and recent deployments in one request each', 
         ->assertJsonPath('deployments.0.application_uuid', $application->uuid);
 });
 
+it('reports deployment stage, queue position, and the log tail', function () {
+    [$response, $user] = spaceOpsRegister('progress@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Progress Project'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'name' => 'progress-app',
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+    ]);
+
+    $base = now();
+    $this->travelTo($base->copy()->subMinutes(3));
+    ApplicationDeploymentQueue::query()->create([
+        'application_id' => (string) $application->id,
+        'deployment_uuid' => 'deploy-running-1',
+        'application_name' => $application->name,
+        'server_id' => 0,
+        'status' => 'in_progress',
+        'commit' => '1111111',
+        'deploy_started_at' => now(),
+    ]);
+
+    $this->travelTo($base->copy()->subMinutes(2));
+    $queued = ApplicationDeploymentQueue::query()->create([
+        'application_id' => (string) $application->id,
+        'deployment_uuid' => 'deploy-queued-1',
+        'application_name' => $application->name,
+        'server_id' => 0,
+        'status' => 'queued',
+        'commit' => '2222222',
+        'logs' => json_encode([
+            ['output' => 'Cloning repository', 'type' => 'stdout', 'hidden' => false],
+            ['output' => 'Installing dependencies', 'type' => 'stdout', 'hidden' => false],
+            ['output' => 'secret', 'type' => 'stdout', 'hidden' => true],
+        ]),
+    ]);
+
+    $this->travelTo($base->copy()->subMinute());
+    ApplicationDeploymentQueue::query()->create([
+        'application_id' => (string) $application->id,
+        'deployment_uuid' => 'deploy-queued-2',
+        'application_name' => $application->name,
+        'server_id' => 0,
+        'status' => 'queued',
+        'commit' => '3333333',
+    ]);
+
+    $this->travelTo($base);
+
+    $progress = $this->withToken($token)
+        ->getJson("/api/v1/space/ops/deployments/{$queued->deployment_uuid}/stream?once=1")
+        ->assertOk()
+        ->assertJsonPath('uuid', 'deploy-queued-1')
+        ->assertJsonPath('status', 'queued')
+        ->assertJsonPath('stage', 'queued')
+        ->assertJsonPath('is_final', false)
+        ->assertJsonPath('queue.position', 1)
+        ->assertJsonPath('queue.ahead', 0)
+        ->assertJsonPath('queue.queued', 2)
+        ->assertJsonPath('queue.reason', 'Waiting for the current build of progress-app to finish.')
+        ->assertJsonPath('latest_log', 'Installing dependencies')
+        ->assertJsonPath('log_count', 3)
+        ->assertJsonCount(3, 'logs');
+
+    expect($progress->json('elapsed_seconds'))->toBeGreaterThanOrEqual(120)->toBeLessThanOrEqual(122);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/space/ops/overview')
+        ->assertOk()
+        ->assertJsonPath('build_queue.running', 1)
+        ->assertJsonPath('build_queue.queued', 2);
+});
+
+it('ends a deployment stream when the build is final', function () {
+    [$response, $user] = spaceOpsRegister('progress-final@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Final Project'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'name' => 'final-app',
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+    ]);
+
+    $base = now();
+    $this->travelTo($base->copy()->subMinutes(2));
+    $deployment = ApplicationDeploymentQueue::query()->create([
+        'application_id' => (string) $application->id,
+        'deployment_uuid' => 'deploy-final-1',
+        'application_name' => $application->name,
+        'server_id' => 0,
+        'status' => 'in_progress',
+        'deploy_started_at' => now(),
+    ]);
+
+    $this->travelTo($base);
+    $deployment->update(['status' => 'finished', 'finished_at' => $base]);
+
+    $progress = $this->withToken($token)
+        ->getJson("/api/v1/space/ops/deployments/{$deployment->deployment_uuid}/stream?once=1")
+        ->assertOk()
+        ->assertJsonPath('stage', 'live')
+        ->assertJsonPath('is_final', true)
+        ->assertJsonPath('queue.position', null);
+
+    expect($progress->json('elapsed_seconds'))->toBeGreaterThanOrEqual(120)->toBeLessThanOrEqual(122);
+});
+
+it('does not expose deployment progress from another team', function () {
+    [$response, $user] = spaceOpsRegister('progress-other@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Private Project'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'name' => 'private-app',
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+    ]);
+    $deployment = ApplicationDeploymentQueue::query()->create([
+        'application_id' => (string) $application->id,
+        'deployment_uuid' => 'deploy-private-1',
+        'application_name' => $application->name,
+        'server_id' => 0,
+        'status' => 'queued',
+    ]);
+
+    [$otherResponse] = spaceOpsRegister('progress-intruder@example.com');
+
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($otherResponse->json('token'))
+        ->getJson("/api/v1/space/ops/deployments/{$deployment->deployment_uuid}/stream?once=1")
+        ->assertNotFound();
+
+    $this->app['auth']->forgetGuards();
+    $this->withHeaders(['Authorization' => ''])
+        ->getJson("/api/v1/space/ops/deployments/{$deployment->deployment_uuid}/stream?once=1")
+        ->assertUnauthorized();
+});
+
 it('does not return dashboard resources from another team', function () {
     [$response, $user] = spaceOpsRegister('overview-other@example.com');
     $token = $response->json('token');

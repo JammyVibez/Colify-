@@ -32,6 +32,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SpaceMark } from "@/components/logo";
+import { DeploymentProgressPanel } from "@/components/app/deployment-progress-panel";
+import { useDeploymentStream } from "@/lib/use-deployment-stream";
 import type { PlanId, Project, Server as PlatformServer } from "@/lib/types";
 import { resourceState } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -110,14 +112,6 @@ function repoUrl(value: string) {
   return `https://${v}`;
 }
 
-function deploymentStatus(data: unknown): string | null {
-  if (!data || typeof data !== "object") return null;
-  const d = data as Record<string, unknown>;
-  const nested = d.deployment && typeof d.deployment === "object" ? (d.deployment as Record<string, unknown>) : null;
-  const raw = nested?.status ?? d.status;
-  return typeof raw === "string" ? raw : null;
-}
-
 type Props = {
   initialRepo: string;
   initialSource: "git" | "docker";
@@ -169,6 +163,11 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
   const [deploymentUuid, setDeploymentUuid] = React.useState<string | null>(null);
   const [queueMessage, setQueueMessage] = React.useState<string | null>(null);
   const [deployStatus, setDeployStatus] = React.useState<string>("queued");
+  const { progress } = useDeploymentStream(phase === "done" ? deploymentUuid : null, phase === "done");
+
+  React.useEffect(() => {
+    if (progress?.status) setDeployStatus(progress.status);
+  }, [progress?.status]);
 
   const updateRepo = (value: string) => {
     setRepo(value);
@@ -214,36 +213,6 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
     Boolean(appName.trim()) &&
     (servers.length === 0 || Boolean(serverUuid)) &&
     (projectMode === "existing" ? Boolean(projectUuid) : Boolean(newProjectName.trim()));
-
-  // Poll the real deployment status while the done screen is open.
-  React.useEffect(() => {
-    if (phase !== "done" || !deploymentUuid) return;
-    if (deployStatus === "finished" || deployStatus === "failed" || deployStatus === "cancelled") return;
-
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const res = await fetch(`/api/coolify/deployments/${encodeURIComponent(deploymentUuid)}`, {
-          cache: "no-store",
-        });
-        if (!res.ok) return;
-        const data: unknown = await res.json();
-        const next = deploymentStatus(data);
-        if (!cancelled && next) setDeployStatus(next);
-      } catch {
-        // Keep the last known status. The next tick retries.
-      }
-    };
-
-    void poll();
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void poll();
-    }, 3000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [phase, deploymentUuid, deployStatus]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -382,7 +351,7 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
       setQueueMessage(first?.message ?? null);
       setStepIndex(3);
       setPhase("done");
-      toast.success("Deployment queued", { description: `${appName} is building now.` });
+      toast.success("Deployment queued", { description: `Live queue and build progress are on this page.` });
       router.refresh();
       router.push(`/applications/${encodeURIComponent(createData.uuid)}`);
     } catch (err) {
@@ -419,6 +388,7 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
 
   const finished = deployStatus === "finished";
   const failed = deployStatus === "failed" || deployStatus === "cancelled";
+  const waiting = !finished && !failed && deployStatus === "queued";
 
   return (
     <div>
@@ -1087,16 +1057,26 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
                   ? "Deployment failed"
                   : finished
                     ? `${appName} is deployed`
-                    : "Deployment queued"}
+                    : waiting
+                      ? "Waiting for a build slot"
+                      : "Building your app"}
               </h2>
               <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
                 {failed
                   ? "Space reported a failed deployment. Open the application to read the build logs."
                   : finished
                     ? "Space finished the build and started the new container."
-                    : queueMessage ||
-                      "Space is building the image and starting the container. This page updates as the status changes."}
+                    : progress?.queue.reason ||
+                      progress?.latest_log ||
+                      queueMessage ||
+                      "Space follows this deployment live. The status, queue position, and logs update here."}
               </p>
+
+              {progress ? (
+                <div className="mx-auto mt-5 max-w-md text-left">
+                  <DeploymentProgressPanel progress={progress} />
+                </div>
+              ) : null}
 
               <div className="mx-auto mt-6 flex max-w-sm items-center justify-between rounded-xl border border-border bg-surface-1 px-4 py-3 text-left">
                 <div className="flex items-center gap-2.5">
@@ -1113,7 +1093,7 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
                   </div>
                 </div>
                 <Badge variant={failed ? "danger" : finished ? "success" : "primary"}>
-                  {failed ? "Failed" : finished ? "Finished" : deployStatus.replace(/_/g, " ")}
+                  {failed ? "Failed" : finished ? "Finished" : progress?.stage_label ?? deployStatus.replace(/_/g, " ")}
                 </Badge>
               </div>
 
