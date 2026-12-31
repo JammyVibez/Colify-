@@ -17,7 +17,7 @@ const plans = [
     monthly: 0,
     annual: 0,
     period: "forever",
-    description: "For side projects and your first deploys.",
+    description: "For a first app or a side project.",
     features: [
       "2 applications",
       "2 projects",
@@ -34,7 +34,7 @@ const plans = [
     monthly: 19,
     annual: 15,
     period: "per month",
-    description: "For production apps and growing teams.",
+    description: "For apps you depend on.",
     features: [
       "25 applications",
       "10 projects",
@@ -51,7 +51,7 @@ const plans = [
     monthly: null,
     annual: null,
     period: "annual",
-    description: "For agencies and larger fleets of applications.",
+    description: "For agencies and larger server fleets.",
     features: [
       "Unlimited applications",
       "Unlimited projects",
@@ -76,12 +76,11 @@ export function Pricing() {
             Pricing
           </Badge>
           <h2 className="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem]">
-            Simple plans that{" "}
-            <span className="text-gradient-brand">scale with you</span>
+            Start free. Upgrade when you need more.
           </h2>
           <p className="mt-4 text-pretty text-[15.5px] leading-relaxed text-muted-foreground">
-            Start free with 2 apps. Move up when your apps and your team
-            grow. No lock-in, no surprise bills.
+            The free plan includes 2 apps and 2 projects. Pro raises the limits
+            and adds preview deployments and a priority build queue.
           </p>
 
           <div className="mt-7 inline-flex items-center gap-1 rounded-full border border-border bg-surface-1 p-1">
@@ -123,14 +122,14 @@ export function Pricing() {
               <Reveal key={plan.name} delay={i * 0.08}>
                 <div
                   className={cn(
-                    "relative flex h-full flex-col rounded-2xl border p-6 backdrop-blur-xl transition-colors sm:p-7",
+                    "relative flex h-full flex-col rounded-2xl border p-6 transition-colors sm:p-7",
                     plan.featured
                       ? "border-foreground/30 bg-card shadow-[0_30px_80px_-40px_rgba(0,0,0,0.65)]"
                       : "border-border bg-card hover:border-foreground/15",
                   )}
                 >
                   {plan.featured && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-cosmic px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-white shadow-lg">
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-cosmic px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider shadow-lg">
                       Most popular
                     </span>
                   )}
@@ -170,7 +169,7 @@ export function Pricing() {
                         <span
                           className={cn(
                             "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
-                            plan.featured ? "bg-cosmic text-white" : "bg-primary/10 text-foreground",
+                            plan.featured ? "bg-cosmic" : "bg-primary/10 text-foreground",
                           )}
                         >
                           <Check className="size-2.5" />

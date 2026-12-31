@@ -41,12 +41,12 @@ export function SiteFooter() {
           <div>
             <SpaceLogo />
             <p className="mt-4 max-w-xs text-[13px] leading-relaxed text-muted-foreground">
-              The fastest way to ship apps, databases, and services on your own
-              servers. Managed hosting with a fast, focused interface.
+              Deploy apps, databases, and services from one workspace.
+              Space handles the build, the container, the domain, and the logs.
             </p>
             <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-border bg-surface-1 px-3 py-1 text-[11.5px] font-medium text-muted-foreground">
               <span className="size-1.5 rounded-full bg-foreground/70" />
-              Self-hosted · No demo data
+              Space Cloud · Your workspace
             </div>
           </div>
 
@@ -83,7 +83,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-12 flex flex-col items-start justify-between gap-2 border-t border-border/60 pt-6 text-[12px] text-muted-foreground sm:flex-row sm:items-center">
-          <span>Space · Deploy at the speed of thought</span>
+          <span>Space · Deploy apps and databases</span>
           <Link href="/status" className="transition-colors hover:text-foreground">
             All systems status
           </Link>

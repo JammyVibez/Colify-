@@ -28,6 +28,7 @@ export function ConfirmAction({
   size = "sm",
   body,
   redirectTo,
+  onSuccess,
 }: {
   endpoint: string;
   method?: "POST" | "PATCH" | "DELETE" | "PUT";
@@ -41,6 +42,7 @@ export function ConfirmAction({
   size?: ButtonProps["size"];
   body?: Record<string, unknown>;
   redirectTo?: string;
+  onSuccess?: () => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -58,6 +60,7 @@ export function ConfirmAction({
       if (!res.ok) throw new Error(data.message || data.error || "The request failed.");
       toast.success(successTitle);
       setOpen(false);
+      onSuccess?.();
       if (redirectTo) {
         router.push(redirectTo);
       } else {

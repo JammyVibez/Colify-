@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, GitBranch, Play, RotateCw, Rocket, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, GitBranch, Play, RotateCw, Square, Trash2 } from "lucide-react";
 import { getApplicationDetail } from "@/lib/data";
 import { formatDateTime, hostnameFromUrl } from "@/lib/utils";
 import { ApiActionButton } from "@/components/app/api-action-button";
+import { DeployButton } from "@/components/app/deploy-button";
 import { ConfirmAction } from "@/components/app/confirm-action";
 import { OneClickRecovery } from "@/components/app/one-click-recovery";
 import { DeploymentRollbackButton } from "@/components/app/deployment-rollback-button";
@@ -107,15 +108,7 @@ export default async function ApplicationDetailPage({
           ) : (
             <DeploymentRollbackButton applicationUuid={application.uuid} quick />
           )}
-          <ApiActionButton
-            endpoint="deploy"
-            body={{ uuid: application.uuid }}
-            successTitle={`Deploy queued for ${application.name}`}
-            pendingLabel="Queuing deploy"
-          >
-            <Rocket className="size-4" />
-            Deploy now
-          </ApiActionButton>
+          <DeployButton application={application} envs={envs} deployments={deployments} />
           <ApiActionButton
             endpoint={`applications/${appPath}/restart`}
             method="POST"

@@ -51,6 +51,26 @@ it('reports the public auth settings and social providers', function () {
         ->assertJsonPath('social.bitbucket.enabled', false);
 });
 
+it('reports the public backend URL for a configured social provider', function () {
+    config()->set('app.url', 'https://api.space.test');
+    config()->set('space.github.client_id', 'github-client');
+    config()->set('space.github.client_secret', 'github-secret');
+
+    $this->getJson('/api/v1/auth/config')
+        ->assertOk()
+        ->assertJsonPath('social.github.enabled', true)
+        ->assertJsonPath('social.github.start_url', 'https://api.space.test/api/v1/space/auth/oauth/github/redirect');
+});
+
+it('requests repository access when starting a GitHub sign-in', function () {
+    config()->set('space.github.client_id', 'github-client');
+    config()->set('space.github.client_secret', 'github-secret');
+
+    $this->get('/api/v1/space/auth/oauth/github/redirect?from=register')
+        ->assertRedirectContains('https://github.com/login/oauth/authorize')
+        ->assertRedirectContains('scope=read%3Auser+user%3Aemail+repo');
+});
+
 it('starts a configured Google sign-in', function () {
     config()->set('space.social.google.client_id', 'google-client');
     config()->set('space.social.google.client_secret', 'google-secret');
@@ -175,6 +195,10 @@ it('creates a Space account from a verified GitHub sign-in', function () {
     $exchange = $this->postJson('/api/v1/space/auth/social/exchange', ['code' => $query['code'] ?? '']);
 
     $exchange->assertOk()->assertJsonPath('user.email', 'octo@example.com');
+
+    $user = User::query()->where('email', 'octo@example.com')->firstOrFail();
+    expect($user->space_github_token)->toBe('github-token');
+    expect($user->space_github_username)->toBe('octocat');
 });
 
 it('registers the first Space user as root and turns on API access', function () {

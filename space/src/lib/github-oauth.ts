@@ -11,30 +11,40 @@ const MESSAGE_TYPE = "space:github";
  * to post the result back. Falls back to a full-page redirect if popups are blocked.
  */
 export async function openGithubOAuth(returnTo: string): Promise<OAuthResult> {
-  const res = await fetch("/api/coolify/space/github/oauth/url", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ return_to: returnTo }),
-  });
-  const body = (await res.json()) as { url?: string; message?: string; error?: string };
-  if (!res.ok || !body.url) {
-    throw new Error(body.message || body.error || "GitHub OAuth is not available.");
-  }
-
+  // Open the popup before the request so browsers treat it as part of the click.
   const popup = window.open(
-    body.url,
+    "about:blank",
     "space-github-oauth",
     "popup=yes,width=520,height=720,menubar=no,toolbar=no,location=yes,status=no",
   );
 
-  if (!popup) {
-    window.location.href = body.url;
+  let url: string;
+  try {
+    const res = await fetch("/api/coolify/space/github/oauth/url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ return_to: returnTo }),
+    });
+    const body = (await res.json()) as { url?: string; message?: string; error?: string };
+    if (!res.ok || !body.url) {
+      throw new Error(body.message || body.error || "GitHub OAuth is not available.");
+    }
+    url = body.url;
+  } catch (error) {
+    popup?.close();
+    throw error;
+  }
+
+  if (!popup || popup.closed) {
+    window.location.href = url;
     return { status: "error", reason: "Popup blocked. Redirecting to GitHub." };
   }
+  popup.location.href = url;
 
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
       cleanup();
+      popup.close();
       reject(new Error("GitHub connection timed out. Try again."));
     }, 5 * 60 * 1000);
 

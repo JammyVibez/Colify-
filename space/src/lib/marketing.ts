@@ -1,41 +1,41 @@
 export const FAQS = [
   {
-    q: "What powers Space behind the scenes?",
-    a: "Space is a complete hosting platform. It builds your app, runs it in isolated containers, manages databases and domains, and gives you live logs and deployment history in one fast interface.",
+    q: "What does Space run?",
+    a: "Space builds an application from a Git repository, runs it in a container, and connects it to a domain with HTTPS. Databases, services, environment variables, and deployment logs live in the same project.",
   },
   {
-    q: "Can I host apps on my own servers?",
-    a: "Yes. Databases and services run next to your apps in the same workspace, with backups and connection details on one page.",
+    q: "Can I use my own server?",
+    a: "Space Cloud is ready for a new account. Platform admins can connect another server; every account chooses from the servers its workspace can access. A regular account cannot add a server to another team.",
   },
   {
-    q: "How fast is a deploy?",
-    a: "Warm builds reuse the cache, so a small change finishes quickly: fetch, build, health check, then a zero-downtime traffic switch. Cold builds take longer. Every deploy shows its real status and logs in the dashboard.",
+    q: "Which branch starts a deployment?",
+    a: "The branch shown in the application's Deploy on push card. A push to any other branch is ignored, but you can change the branch there at any time. The Deploy button starts a deployment without a push.",
   },
   {
     q: "Do pull requests get preview environments?",
-    a: "Yes. Space shows preview deployments for branches and pull requests alongside production deployments, with logs and status.",
+    a: "Yes, when preview deployments are enabled for the application. Pull request previews appear with their own URL, status, and logs next to the production deployment.",
   },
   {
-    q: "How do I connect Space to my instance?",
-    a: "Create a Space account with your email and a password. Your session stays in a secure, http-only cookie on Space servers. Space has no demo mode and no sample data.",
+    q: "Do I need a Dockerfile?",
+    a: "No. Railpack detects common Node.js, Python, Go, Ruby, and PHP projects. You can also choose a Dockerfile, a static site, a Compose file, or an Android project.",
   },
   {
-    q: "What happens to my data and secrets?",
-    a: "Your environment variables, keys, and database credentials stay on your instance. Space only reads what the API returns and never stores your secrets in the browser.",
+    q: "Where do environment variables live?",
+    a: "They are stored by Space and injected when the container starts. Space does not keep secret values in browser storage, and the UI only reveals a value when you open it.",
   },
   {
-    q: "Can I move between plans later?",
-    a: "Yes. Start self-hosted for free, and move to Pro or Scale whenever you want more seats or a managed setup. There is no lock-in.",
+    q: "What happens when a deploy fails?",
+    a: "The deployment log keeps the output from the step that failed. The previous container keeps serving traffic, and the previous image stays available for a rollback.",
   },
 ];
 
 export const FEATURES = [
-  "Git push to production deploys",
-  "Zero-downtime releases",
-  "Preview environments for pull requests",
-  "Managed PostgreSQL, MySQL, MongoDB, Redis, and more",
-  "One-click services from templates",
-  "Cloud servers on Hetzner, DigitalOcean, Vultr, and Hostinger",
-  "Live logs and deployment history",
-  "HTTPS and proxy management included",
+  "Deploy from a Git repository and branch",
+  "Build and runtime logs for every deployment",
+  "PostgreSQL, MySQL, MongoDB, Redis, and other databases",
+  "HTTPS and domain management",
+  "Environment variables stored server-side",
+  "Pull request preview deployments",
+  "Health-checked releases with rollback",
+  "Managed Space Cloud server with optional additional servers",
 ];

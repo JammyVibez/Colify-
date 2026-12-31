@@ -464,7 +464,7 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
                 <span
                   className={cn(
                     "flex size-4 items-center justify-center rounded-full font-mono text-[9px] font-bold",
-                    i === activeIndex ? "bg-cosmic text-white" : "bg-surface-3 text-muted-foreground",
+                    i === activeIndex ? "bg-cosmic" : "bg-surface-3 text-muted-foreground",
                   )}
                 >
                   {i + 1}
@@ -696,7 +696,7 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
                             </span>
                           </span>
                           {active && (
-                            <span className="absolute right-2.5 top-2.5 flex size-4 items-center justify-center rounded-full bg-cosmic text-white">
+                            <span className="absolute right-2.5 top-2.5 flex size-4 items-center justify-center rounded-full bg-cosmic">
                               <Check className="size-2.5" />
                             </span>
                           )}
@@ -899,7 +899,7 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
             <aside className="lg:sticky lg:top-24 lg:self-start">
               <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-5">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-cosmic text-white">
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-cosmic">
                     <SpaceMark className="size-5" />
                   </span>
                   <div>

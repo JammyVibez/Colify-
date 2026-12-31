@@ -7,12 +7,12 @@ export function GET() {
 
 > ${SITE_DESCRIPTION}
 
-Space is a self-hostable PaaS and control panel. It is an alternative to Railway, Vercel, Render, Heroku, and Netlify for teams that want a fast interface and control over their own infrastructure.
+Space is a hosting platform for applications, databases, and services. It deploys from Git, runs containers, and manages domains and HTTPS in one workspace.
 
 ## Product
 
 - [Space home](${SITE_URL}/): Product overview, features, deploy flow, pricing, and FAQ.
-- [Live status](${SITE_URL}/status): Current health of the control plane, database, cache, and deploy queue.
+- [Live status](${SITE_URL}/status): Current health of Space, its database, cache, and deploy queue.
 - [Create an account](${SITE_URL}/register): Start a free workspace.
 - [Sign in](${SITE_URL}/login): Open an existing workspace.
 
@@ -20,7 +20,7 @@ Space is a self-hostable PaaS and control panel. It is an alternative to Railway
 
 - Deploys from a Git repository with automatic framework detection.
 - Builds with Railpack, Dockerfile, static, or Docker Compose build packs.
-- Runs applications in isolated containers with zero-downtime releases.
+- Runs applications in containers with health-checked releases and rollback.
 - Provides preview environments for branches and pull requests.
 - Provisions PostgreSQL, MySQL, MariaDB, MongoDB, Redis, ClickHouse, KeyDB, Dragonfly, and SQLite databases.
 - Deploys one-click services from templates.
@@ -30,7 +30,7 @@ Space is a self-hostable PaaS and control panel. It is an alternative to Railway
 
 ## Audience
 
-Space is for developers, small teams, and agencies that want a fast hosting control panel without giving up ownership of their servers. It is also for teams migrating from a managed PaaS that need predictable infrastructure and no vendor lock-in.
+Space is for developers and small teams that want their apps, databases, and servers in one place. It also imports environment variables from other hosting platforms.
 
 ## Plans
 

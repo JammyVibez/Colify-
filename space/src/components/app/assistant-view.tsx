@@ -134,7 +134,7 @@ export function AssistantView({ plan }: { plan: PlanId }) {
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <div className="rounded-2xl border border-border bg-card p-5">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-cosmic text-white">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-cosmic">
             <Sparkles className="size-4" />
           </span>
           <div>

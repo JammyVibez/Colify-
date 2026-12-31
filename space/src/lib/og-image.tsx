@@ -6,9 +6,9 @@ export const OG_ALT = `${SITE_NAME} — ${SITE_TAGLINE}`;
 
 const terminalLines = [
   { prompt: "$", command: "git push space main", tone: "#f4f4f5" },
-  { dot: true, command: "build complete", meta: "8.2s", tone: "#86efac" },
+  { dot: true, command: "build complete", meta: "", tone: "#86efac" },
   { dot: true, command: "health check", meta: "ok", tone: "#86efac" },
-  { dot: true, command: "live", meta: "app.space.sh", tone: "#c4b5fd" },
+  { dot: true, command: "live at your domain", meta: "", tone: "#86efac" },
 ];
 
 export function renderOgImage() {
@@ -37,28 +37,6 @@ export function renderOgImage() {
             opacity: 0.55,
           }}
         />
-        <div
-          style={{
-            position: "absolute",
-            width: 760,
-            height: 760,
-            left: -250,
-            top: -430,
-            borderRadius: 9999,
-            background: "radial-gradient(circle, rgba(139,92,246,0.34), rgba(139,92,246,0) 68%)",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            width: 680,
-            height: 680,
-            right: -260,
-            bottom: -420,
-            borderRadius: 9999,
-            background: "radial-gradient(circle, rgba(255,255,255,0.15), rgba(255,255,255,0) 68%)",
-          }}
-        />
 
         <div
           style={{
@@ -80,7 +58,7 @@ export function renderOgImage() {
                 justifyContent: "center",
                 borderRadius: 14,
                 border: "1px solid rgba(255,255,255,0.16)",
-                background: "linear-gradient(145deg, rgba(255,255,255,0.18), rgba(255,255,255,0.04))",
+                background: "rgba(255,255,255,0.08)",
                 boxShadow: "0 18px 44px rgba(0,0,0,0.35)",
               }}
             >
@@ -97,7 +75,7 @@ export function renderOgImage() {
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontSize: 27, fontWeight: 700, letterSpacing: "-0.03em" }}>{SITE_NAME}</span>
-              <span style={{ fontSize: 12, letterSpacing: "0.24em", color: "#a1a1aa" }}>MISSION CONTROL</span>
+              <span style={{ fontSize: 12, letterSpacing: "0.24em", color: "#a1a1aa" }}>YOUR OWN SERVERS</span>
             </div>
             <div
               style={{
@@ -114,7 +92,7 @@ export function renderOgImage() {
               }}
             >
               <span style={{ width: 7, height: 7, borderRadius: 9999, background: "#86efac" }} />
-              DEPLOY IN SECONDS
+              GIT PUSH TO PRODUCTION
             </div>
           </div>
 
@@ -130,8 +108,8 @@ export function renderOgImage() {
                   letterSpacing: "-0.055em",
                 }}
               >
-                <span>Deploy at the</span>
-                <span style={{ color: "#c4b5fd" }}>speed of thought.</span>
+                <span>Deploy your app.</span>
+                <span>See the whole stack.</span>
               </div>
               <p
                 style={{
@@ -171,7 +149,7 @@ export function renderOgImage() {
                 width: 360,
                 borderRadius: 22,
                 border: "1px solid rgba(255,255,255,0.14)",
-                background: "linear-gradient(155deg, rgba(255,255,255,0.10), rgba(255,255,255,0.035))",
+                background: "rgba(255,255,255,0.04)",
                 boxShadow: "0 30px 80px rgba(0,0,0,0.45)",
                 overflow: "hidden",
               }}
@@ -231,7 +209,7 @@ export function renderOgImage() {
                 }}
               >
                 <span style={{ width: 7, height: 7, borderRadius: 9999, background: "#86efac" }} />
-                Zero-downtime release complete
+                Deploy complete
               </div>
             </div>
           </div>

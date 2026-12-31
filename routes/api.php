@@ -110,6 +110,8 @@ Route::group([
     Route::patch('/space/ops/applications/{uuid}/scale', [SpaceOpsController::class, 'scaleApplication'])->middleware(['api.ability:write']);
     Route::post('/space/ops/applications/{uuid}/recover', [SpaceOpsController::class, 'recoverApplication'])->middleware(['api.ability:deploy', 'space.spend-cap']);
     Route::post('/space/ops/applications/{uuid}/env', [SpaceOpsController::class, 'importEnvironment'])->middleware(['api.ability:write']);
+    Route::get('/space/ops/applications/{uuid}/auto-deploy', [SpaceOpsController::class, 'autoDeployStatus'])->middleware(['api.ability:read']);
+    Route::post('/space/ops/applications/{uuid}/auto-deploy', [SpaceOpsController::class, 'updateAutoDeploy'])->middleware(['api.ability:write']);
     Route::post('/space/ops/applications/{uuid}/previews/{pull_request_id}/data', [SpaceOpsController::class, 'previewData'])->middleware(['api.ability:write', 'api.ability:deploy', 'space.spend-cap']);
     Route::post('/space/ops/databases/{uuid}/branch', [SpaceOpsController::class, 'branchDatabase'])->middleware(['api.ability:write', 'api.ability:deploy', 'space.spend-cap']);
     Route::post('/space/ops/migrations/plan', [SpaceOpsController::class, 'migrationPlan'])->middleware(['api.ability:write']);
@@ -133,6 +135,11 @@ Route::group([
     Route::post('/space/servers/ssh-key', [SpaceServersController::class, 'sshKey'])->middleware(['api.ability:write', 'space.admin']);
     Route::get('/admin/overview', [SpaceController::class, 'adminOverview'])->middleware(['api.ability:read']);
     Route::patch('/admin/users/{id}', [SpaceController::class, 'adminUpdateUser'])->middleware(['api.ability:write']);
+    Route::delete('/admin/projects/{uuid}', [SpaceController::class, 'adminDeleteProject'])->middleware(['api.ability:delete']);
+    Route::get('/admin/maintenance', [SpaceController::class, 'adminMaintenance'])->middleware(['api.ability:read']);
+    Route::post('/admin/maintenance/cache', [SpaceController::class, 'adminClearCache'])->middleware(['api.ability:write']);
+    Route::post('/admin/maintenance/logs', [SpaceController::class, 'adminClearLogs'])->middleware(['api.ability:write']);
+    Route::post('/admin/maintenance/docker', [SpaceController::class, 'adminDockerCleanup'])->middleware(['api.ability:write']);
     Route::get('/audit-events', [AuditEventsController::class, 'index'])->middleware(['api.ability:read']);
 
     Route::get('/teams', [TeamController::class, 'teams'])->middleware(['api.ability:read']);

@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowRight, CircleAlert, Loader2, ShieldCheck } from "lucide-react";
 import { SpaceLogo } from "@/components/logo";
-import { Starfield } from "@/components/marketing/starfield";
 import { Button } from "@/components/ui/button";
 
 const providerNames: Record<string, string> = {
@@ -55,9 +54,7 @@ export function SocialCallbackView() {
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4">
       <div className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute inset-0 bg-background" />
-        <div className="absolute left-1/2 top-1/2 h-[70vh] w-[70vw] -translate-x-1/2 -translate-y-1/2 animate-aurora rounded-full bg-[radial-gradient(circle,rgba(139,92,246,0.2),transparent_62%)] blur-3xl" />
-        <div className="cosmic-grid absolute inset-0 opacity-30 [mask-image:radial-gradient(ellipse_at_center,#000_20%,transparent_75%)]" />
-        <Starfield density={1.1} />
+        <div className="cosmic-grid absolute inset-0 opacity-30 [mask-image:linear-gradient(to_bottom,#000_0%,transparent_85%)]" />
       </div>
 
       <motion.div
@@ -69,8 +66,7 @@ export function SocialCallbackView() {
         <div className="mb-6 flex justify-center">
           <SpaceLogo />
         </div>
-        <div className="glass-strong relative overflow-hidden rounded-[24px] p-7 text-center shadow-[0_50px_120px_-45px_rgba(0,0,0,0.9)]">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/55 to-transparent" />
+        <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-7 text-center shadow-[0_24px_70px_-45px_rgba(0,0,0,0.45)]">
 
           {error ? (
             <>

@@ -87,8 +87,7 @@ export function TerminalDemo() {
 
   return (
     <div ref={ref} className="relative">
-      <div className="pointer-events-none absolute -inset-4 rounded-[28px] bg-[radial-gradient(ellipse_at_top,rgba(161,161,170,0.22),transparent_70%)] blur-2xl" />
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-[#070818] shadow-[0_40px_100px_-40px_rgba(0,0,0,0.9)]">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-[#070818] shadow-[0_24px_60px_-40px_rgba(0,0,0,0.6)]">
         {/* Title bar */}
         <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
           <div className="flex items-center gap-1.5">
@@ -98,7 +97,7 @@ export function TerminalDemo() {
           </div>
           <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
             <Terminal className="size-3" />
-            space deploy · storefront
+            sample deploy · storefront
           </span>
           <button
             type="button"
@@ -107,14 +106,14 @@ export function TerminalDemo() {
             className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 font-mono text-[10px] text-white/60 transition-colors hover:border-white/25 hover:text-white disabled:opacity-40"
           >
             {done ? <RotateCcw className="size-3" /> : <Play className="size-3" />}
-            {done ? "again" : "run"}
+            {done ? "replay" : "run"}
           </button>
         </div>
 
         {/* Progress */}
         <div className="relative h-px w-full overflow-hidden bg-white/[0.06]">
           <motion.div
-            className="h-full bg-gradient-to-r from-white/40 via-white to-white/50"
+            className="h-full bg-white/80"
             animate={{ width: `${progress * 100}%` }}
             transition={{ ease: "linear", duration: 0.1 }}
           />
@@ -146,7 +145,7 @@ export function TerminalDemo() {
                 <span className="inline-flex size-4 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300">
                   <Check className="size-3" />
                 </span>
-                Deployed storefront in {elapsed.toFixed(1)}s
+                Sample deploy finished in {elapsed.toFixed(1)}s
                 <button
                   type="button"
                   onClick={copyUrl}

@@ -500,7 +500,7 @@ class ProjectController extends Controller
             return response()->json(['message' => 'Project has resources. Retry with delete_resources=true to delete them with the project.'], 400);
         }
 
-        $deleted = app(DeleteProject::class)->handle($project, $deleteResources);
+        $deleted = app(DeleteProject::class)->handle($project, $deleteResources, $request->boolean('delete_backups'));
 
         return response()->json([
             'message' => $deleteResources ? 'Project and its resources deleted.' : 'Project deleted.',

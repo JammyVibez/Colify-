@@ -134,11 +134,10 @@ export function ProfileView({ profile }: { profile: ProfilePayload }) {
     <div className="space-y-4">
       <Card className="overflow-hidden">
         <div className="relative">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(161,161,170,0.22),transparent_55%)]" />
-          <div className="cosmic-grid pointer-events-none absolute inset-0 opacity-40 [mask-image:linear-gradient(to_bottom,#000,transparent_85%)]" />
+          <div className="cosmic-grid pointer-events-none absolute inset-0 opacity-30 [mask-image:linear-gradient(to_bottom,#000,transparent_85%)]" />
           <CardContent className="relative p-5 sm:p-6">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-              <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-cosmic text-lg font-bold text-white shadow-[0_18px_40px_-20px_rgba(0,0,0,0.9)] sm:size-20 sm:text-xl">
+              <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-cosmic text-lg font-bold shadow-[0_18px_40px_-20px_rgba(0,0,0,0.9)] sm:size-20 sm:text-xl">
                 {initials(displayName)}
               </span>
               <div className="min-w-0 flex-1">

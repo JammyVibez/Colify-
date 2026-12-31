@@ -544,7 +544,7 @@ export function SettingsView({ teamName, session, initialProfile }: Props) {
                       <span className="block text-[11px] text-muted-foreground">{option.hint}</span>
                     </span>
                     {active && (
-                      <span className="absolute right-3 top-3 flex size-4 items-center justify-center rounded-full bg-cosmic text-white">
+                      <span className="absolute right-3 top-3 flex size-4 items-center justify-center rounded-full bg-cosmic">
                         <Check className="size-2.5" />
                       </span>
                     )}

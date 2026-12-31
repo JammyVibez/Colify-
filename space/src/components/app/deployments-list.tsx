@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Rocket } from "lucide-react";
+import { ListOrdered, Loader2, Rocket, X } from "lucide-react";
+import { toast } from "sonner";
 import type { DeploymentRecord } from "@/lib/types";
 import { deploymentBadge, deploymentKind } from "@/lib/status";
 import { formatDuration } from "@/lib/utils";
@@ -13,9 +15,125 @@ import { ResourceIcon } from "@/components/app/resource-icon";
 import { DeploymentRollbackButton } from "@/components/app/deployment-rollback-button";
 import { OneClickRecovery } from "@/components/app/one-click-recovery";
 import { EmptyState } from "@/components/app/empty-state";
+import { DeploymentLogsButton } from "@/components/app/deployment-logs-button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "success" | "failed" | "running";
+
+const ACTIVE_STATUSES = new Set(["queued", "in_progress", "running"]);
+
+function DeploymentQueue({ deployments }: { deployments: DeploymentRecord[] }) {
+  const router = useRouter();
+  const [cancelling, setCancelling] = React.useState<string | null>(null);
+  const active = React.useMemo(
+    () =>
+      deployments
+        .filter((deployment) => ACTIVE_STATUSES.has(String(deployment.status)))
+        .sort((left, right) => String(left.created_at ?? "").localeCompare(String(right.created_at ?? ""))),
+    [deployments],
+  );
+
+  if (active.length === 0) return null;
+
+  const cancel = async (uuid: string) => {
+    if (cancelling) return;
+    setCancelling(uuid);
+    try {
+      const res = await fetch(`/api/coolify/deployments/${encodeURIComponent(uuid)}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      if (!res.ok) throw new Error(body.message || body.error || "Could not cancel the deployment.");
+      toast.success("Deployment cancelled");
+      router.refresh();
+    } catch (err) {
+      toast.error("Cancel failed", {
+        description: err instanceof Error ? err.message : "Try again.",
+      });
+    } finally {
+      setCancelling(null);
+    }
+  };
+
+  return (
+    <section className="mb-5 overflow-hidden rounded-2xl border border-border bg-surface-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-5">
+        <div className="flex items-center gap-2">
+          <span className="flex size-7 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
+            <ListOrdered className="size-3.5" />
+          </span>
+          <div>
+            <h2 className="text-[13.5px] font-semibold tracking-tight">Deployment queue</h2>
+            <p className="text-[11.5px] text-muted-foreground">
+              {active.length} build{active.length === 1 ? "" : "s"} waiting or running, newest last.
+            </p>
+          </div>
+        </div>
+        <Link href="/deployments" className="text-[11.5px] font-medium text-foreground hover:underline">
+          Live view
+        </Link>
+      </div>
+
+      <div className="divide-y divide-border/60">
+        {active.map((deployment, index) => (
+          <div
+            key={deployment.uuid}
+            className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-1/70 sm:px-5"
+          >
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface-1 font-mono text-[10.5px] text-muted-foreground">
+              #{index + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={
+                    deployment.application_uuid
+                      ? `/applications/${deployment.application_uuid}`
+                      : "/applications"
+                  }
+                  className="truncate text-[13px] font-medium hover:underline"
+                >
+                  {deployment.application_name || "Application"}
+                </Link>
+                <DeployStatusBadge status={deployment.status} />
+              </div>
+              <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
+                {deployment.commit_message || "Queued deployment"}
+                {deployment.commit ? ` · ${String(deployment.commit).slice(0, 7)}` : ""}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <DeploymentLogsButton
+                deploymentUuid={deployment.uuid}
+                initialLogs={deployment.logs}
+                status={deployment.status}
+                applicationName={deployment.application_name}
+                iconOnly
+              />
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => void cancel(deployment.uuid)}
+                disabled={cancelling !== null}
+              >
+                {cancelling === deployment.uuid ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <X className="size-3" />
+                )}
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function DeploymentsList({
   deployments,
@@ -23,6 +141,30 @@ export function DeploymentsList({
   deployments: DeploymentRecord[];
 }) {
   const [filter, setFilter] = React.useState<Filter>("all");
+  const router = useRouter();
+  const [cancelling, setCancelling] = React.useState<string | null>(null);
+
+  const cancel = async (uuid: string) => {
+    if (cancelling) return;
+    setCancelling(uuid);
+    try {
+      const res = await fetch(`/api/coolify/deployments/${encodeURIComponent(uuid)}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      if (!res.ok) throw new Error(body.message || body.error || "Could not cancel the deployment.");
+      toast.success("Deployment cancelled");
+      router.refresh();
+    } catch (err) {
+      toast.error("Cancel failed", {
+        description: err instanceof Error ? err.message : "Try again.",
+      });
+    } finally {
+      setCancelling(null);
+    }
+  };
 
   const counts = React.useMemo(() => {
     const base = { all: deployments.length, success: 0, failed: 0, running: 0 };
@@ -60,6 +202,8 @@ export function DeploymentsList({
 
   return (
     <div>
+      <DeploymentQueue deployments={deployments} />
+
       <div className="mb-4 flex w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-surface-1 p-1 text-[12px] no-scrollbar sm:mb-5 sm:w-auto sm:inline-flex">
         {(
           [
@@ -153,7 +297,30 @@ export function DeploymentsList({
                       value={dep.created_at}
                       className="text-[10.5px] text-muted-foreground lg:w-24 lg:text-right lg:text-[11.5px]"
                     />
-                    <div className="ml-auto flex gap-1 lg:ml-0 lg:w-24 lg:justify-end">
+                    <div className="ml-auto flex items-center gap-1 lg:ml-0 lg:w-auto lg:justify-end">
+                      <DeploymentLogsButton
+                        deploymentUuid={dep.uuid}
+                        initialLogs={dep.logs}
+                        status={dep.status}
+                        applicationName={dep.application_name}
+                        iconOnly
+                      />
+                      {ACTIVE_STATUSES.has(String(dep.status)) ? (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          onClick={() => void cancel(dep.uuid)}
+                          disabled={cancelling !== null}
+                        >
+                          {cancelling === dep.uuid ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            <X className="size-3" />
+                          )}
+                          Cancel
+                        </Button>
+                      ) : null}
                       {kind === "failed" && dep.application_uuid ? (
                         <OneClickRecovery applicationUuid={dep.application_uuid} />
                       ) : null}

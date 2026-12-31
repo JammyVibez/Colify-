@@ -10,26 +10,26 @@ const steps = [
   {
     number: "01",
     icon: GitBranch,
-    title: "Point at a repository",
+    title: "Choose a repository",
     description:
-      "Give Space a Git URL and a branch. Pick auto-detect, a Dockerfile, a static site, or Compose.",
-    code: "github.com/acme/storefront · main",
+      "Connect GitHub or paste a public Git URL. Pick a branch and let Space detect the build pack.",
+    code: "github.com/your-name/storefront · main",
   },
   {
     number: "02",
     icon: Server,
-    title: "Pick a project and server",
+    title: "Pick a project",
     description:
-      "Space creates the application on a managed server for you. No Dockerfiles needed unless you want one.",
-    code: "project: acme · env: production",
+      "Choose a project and, for platform admins, a server. Space creates the application and a generated domain.",
+    code: "project: storefront · environment: production",
   },
   {
     number: "03",
     icon: Rocket,
-    title: "Ship and watch it live",
+    title: "Deploy and watch",
     description:
-      "Space builds and starts the container. Status and logs update while the deploy runs.",
-    code: "deploy queued · logs streaming",
+      "Space clones the repository, builds it, checks the health endpoint, and starts the container.",
+    code: "build · health check · running",
   },
 ];
 
@@ -42,29 +42,28 @@ export function HowItWorks() {
             How it works
           </p>
           <h2 className="mt-3 text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem]">
-            From repo to running app in{" "}
-            <span className="text-gradient-brand">three steps</span>
+            Three steps to a running app.
           </h2>
           <p className="mt-4 text-pretty text-[15.5px] leading-relaxed text-muted-foreground">
-            No servers to set up first. No Docker files to write. No guesswork.
-            Just your code, running where you want it.
+            No local Docker setup. Start from a repository and change the build
+            commands later if your project needs it.
           </p>
         </Reveal>
 
         <div className="relative mt-16">
-          <div className="pointer-events-none absolute left-0 right-0 top-[52px] hidden h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent lg:block" />
+          <div className="pointer-events-none absolute left-0 right-0 top-[52px] hidden h-px bg-border lg:block" />
           <Stagger className="grid gap-4 lg:grid-cols-3" stagger={0.12}>
             {steps.map((step) => (
               <StaggerItem key={step.number}>
                 <motion.div
                   whileHover={{ y: -4 }}
                   transition={{ duration: 0.3 }}
-                  className="card-glow group relative h-full rounded-2xl border border-border bg-card p-6 backdrop-blur-xl"
+                  className="card-glow group relative h-full rounded-2xl border border-border bg-card p-6"
                 >
                   <div className="flex items-center justify-between">
                     <span className="relative flex size-12 items-center justify-center rounded-2xl border border-border bg-surface-2 text-foreground shadow-[0_1px_0_rgba(255,255,255,0.08)_inset]">
                       <step.icon className="size-5" />
-                      <span className="absolute -right-1.5 -top-1.5 rounded-full bg-cosmic px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                      <span className="absolute -right-1.5 -top-1.5 rounded-full bg-cosmic px-1.5 py-0.5 font-mono text-[9px] font-bold">
                         {step.number}
                       </span>
                     </span>
@@ -89,7 +88,7 @@ export function HowItWorks() {
         <Reveal delay={0.15} className="mt-12 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Button asChild size="lg">
             <Link href="/register">
-              Deploy your first app
+              Deploy an app
               <ArrowRight className="size-4" />
             </Link>
           </Button>

@@ -60,9 +60,8 @@ function FeatureCard({
           event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
         }}
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="card-glow spotlight group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl sm:p-6"
+        className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-6"
       >
-        <div className="pointer-events-none absolute -right-16 -top-16 size-44 rounded-full bg-primary/10 opacity-60 blur-3xl transition-opacity duration-500 group-hover:opacity-100" />
         <IconTile icon={icon} />
         <h3 className="mt-5 text-[17px] font-semibold tracking-tight">{title}</h3>
         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{description}</p>
@@ -204,9 +203,9 @@ function RollbackVisual() {
 const features = [
   {
     icon: GitBranch,
-    title: "Push to deploy",
+    title: "Deploy from Git",
     description:
-      "Connect a Git repository and pick a branch. Every push builds a new image and swaps the container.",
+      "Connect a repository and choose a branch. A push builds the code, starts the container, and keeps the previous release.",
     visual: <CommitVisual />,
     className: "lg:col-span-2",
   },
@@ -214,47 +213,47 @@ const features = [
     icon: Database,
     title: "Managed databases",
     description:
-      "PostgreSQL, Redis, MongoDB, MySQL, and more run next to your apps with connection strings ready to copy.",
+      "Create PostgreSQL, MySQL, MongoDB, or Redis in the same project. Copy the connection string from the database page.",
     visual: <DatabaseVisual />,
     className: "lg:col-span-1",
   },
   {
     icon: Server,
-    title: "Your servers, every region",
+    title: "Servers you can see",
     description:
-      "Connect your Git repository and deploy to managed servers. Space handles Docker, routing, and TLS for you.",
+      "Space Cloud is ready for your first app. Platform admins can connect more servers and choose where resources run.",
     visual: <ServersVisual />,
     className: "lg:col-span-1",
   },
   {
     icon: ShieldCheck,
-    title: "Secrets stay secret",
+    title: "Environment variables",
     description:
-      "Environment variables live on your instance. Space reads them over the API and never keeps them in the browser.",
+      "Values are stored by the API and injected at deploy time. The browser only holds the values you open.",
     visual: <EnvVisual />,
     className: "lg:col-span-1",
   },
   {
     icon: Terminal,
-    title: "Logs and deploys in real time",
+    title: "Logs when a deploy fails",
     description:
-      "Watch status change while Space builds. Runtime logs refresh every few seconds on the application page.",
+      "Build output and runtime logs stay on the application page, so a failed deploy shows the step that stopped.",
     visual: (
       <div className="flex items-center justify-between rounded-xl border border-border bg-surface-1 p-3 text-[11.5px]">
         <span className="inline-flex items-center gap-2 text-foreground/85">
           <Activity className="size-3.5 text-foreground" />
-          Live status
+          Build and runtime logs
         </span>
-        <span className="font-mono text-[10px] text-muted-foreground">3s polling</span>
+        <span className="font-mono text-[10px] text-muted-foreground">kept per deploy</span>
       </div>
     ),
     className: "lg:col-span-1",
   },
   {
     icon: Globe2,
-    title: "Zero-downtime releases",
+    title: "Health-checked releases",
     description:
-      "The new container must pass its health check before traffic switches. The old release stays ready for rollback.",
+      "A new container must pass its health check before traffic moves. The previous image stays available for rollback.",
     visual: <RollbackVisual />,
     className: "lg:col-span-2",
   },
@@ -267,15 +266,14 @@ export function Features() {
         <Reveal className="mx-auto max-w-2xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-1 px-3 py-1 text-xs text-muted-foreground">
             <Zap className="size-3.5 text-foreground" />
-            Everything in one place
+            What you get
           </span>
           <h2 className="mt-5 text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem]">
-            Hosting that feels{" "}
-            <span className="text-gradient-brand">effortless</span>
+            A deploy is more than a build.
           </h2>
           <p className="mt-4 text-pretty text-[15.5px] leading-relaxed text-muted-foreground">
-            Apps, databases, services, and servers under one roof. Space gives
-            the platform an interface that keeps up with you.
+            Space keeps the parts you need after the build: logs, domains,
+            environment variables, databases, and the last release.
           </p>
         </Reveal>
 

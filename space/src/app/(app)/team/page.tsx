@@ -44,7 +44,7 @@ export default async function TeamPage() {
         <Card className="self-start">
           <CardContent className="p-5">
             <div className="flex items-center gap-3">
-              <span className="flex size-12 items-center justify-center rounded-2xl bg-cosmic text-base font-bold text-white shadow-[0_10px_28px_-8px_rgba(161,161,170,0.85)]">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-cosmic text-base font-bold shadow-[0_10px_28px_-8px_rgba(161,161,170,0.85)]">
                 {initials(teamName)}
               </span>
               <div className="min-w-0">

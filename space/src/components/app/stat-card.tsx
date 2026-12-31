@@ -49,10 +49,10 @@ export function StatCard({
   meter?: number;
 }) {
   const accentClass = {
-    violet: "from-zinc-800/20 to-transparent text-foreground",
-    cyan: "from-[#a1a1aa]/20 to-transparent text-foreground/80",
-    emerald: "from-foreground/25 to-transparent text-foreground",
-    amber: "from-foreground/25 to-transparent text-foreground",
+    violet: "text-foreground",
+    cyan: "text-muted-foreground",
+    emerald: "text-emerald-600 dark:text-emerald-400",
+    amber: "text-amber-600 dark:text-amber-400",
   }[accent];
 
   return (
@@ -61,14 +61,13 @@ export function StatCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
       whileHover={{ y: -3 }}
-      className="card-glow group relative overflow-hidden rounded-2xl border border-border bg-card p-4 backdrop-blur-xl sm:p-5"
+      className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 sm:p-5"
     >
-      <div className={cn("pointer-events-none absolute -right-8 -top-10 size-32 rounded-full bg-gradient-to-b blur-2xl", accentClass)} />
       <div className="relative flex items-start justify-between gap-2">
         <p className="font-mono text-[9.5px] font-semibold uppercase leading-tight tracking-[0.14em] text-muted-foreground sm:text-[10.5px] sm:tracking-[0.16em]">
           {label}
         </p>
-        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 sm:size-9 sm:rounded-xl", accentClass.split(" ").pop())}>
+        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 sm:size-9 sm:rounded-xl", accentClass)}>
           <Icon className="size-3.5 sm:size-4" />
         </span>
       </div>

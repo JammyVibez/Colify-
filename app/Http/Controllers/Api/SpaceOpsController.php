@@ -14,10 +14,12 @@ use App\Models\SpaceAlertEvent;
 use App\Models\SpaceAlertRule;
 use App\Models\SpaceBudget;
 use App\Models\SpaceMigrationRun;
+use App\Models\User;
 use App\Support\SpaceCosts;
 use App\Support\SpaceDeployer;
 use App\Support\SpaceGithub;
 use App\Support\SpacePlans;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -261,6 +263,75 @@ class SpaceOpsController extends Controller
             'deployment_uuid' => $deploymentUuid,
             'commit' => $tag,
         ], 201);
+    }
+
+    public function autoDeployStatus(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $application = Application::ownedByCurrentTeamAPI($teamId)->where('uuid', $uuid)->first();
+        if (! $application) {
+            return response()->json(['message' => 'Application not found.'], 404);
+        }
+        $this->authorize('view', $application);
+
+        return response()->json($this->autoDeployPayload($request->user()->fresh() ?? $request->user(), $application));
+    }
+
+    public function updateAutoDeploy(Request $request, string $uuid): JsonResponse
+    {
+        $teamId = $this->teamId();
+        if ($teamId === null) {
+            return invalidTokenResponse();
+        }
+
+        $application = Application::ownedByCurrentTeamAPI($teamId)->where('uuid', $uuid)->first();
+        if (! $application) {
+            return response()->json(['message' => 'Application not found.'], 404);
+        }
+        $this->authorize('update', $application);
+
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+        $enabled = (bool) $data['enabled'];
+        $user = $request->user()->fresh() ?? $request->user();
+        $repository = $this->githubRepository($application);
+
+        if ($enabled) {
+            if (! $repository) {
+                return response()->json([
+                    'message' => 'Automatic deploy is available for GitHub repositories. Connect this application to a GitHub repository first.',
+                ], 422);
+            }
+            if (blank($user->space_github_token)) {
+                return response()->json([
+                    'message' => 'Connect GitHub in Settings so Space can create the push webhook for this repository.',
+                ], 422);
+            }
+
+            try {
+                $this->ensureGithubWebhook($user, $application, $repository);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'message' => userErrorMessage($e),
+                ], 422);
+            }
+        } elseif ($repository && filled($user->space_github_token)) {
+            try {
+                $this->deleteGithubWebhook($user, $repository);
+            } catch (\Throwable) {
+                // The local switch still turns off; the stale hook becomes a no-op.
+            }
+        }
+
+        $application->settings->is_auto_deploy_enabled = $enabled;
+        $application->settings->save();
+
+        return response()->json($this->autoDeployPayload($user, $application->fresh()));
     }
 
     public function importEnvironment(Request $request, string $uuid): JsonResponse
@@ -907,6 +978,182 @@ class SpaceOpsController extends Controller
         $teamId = getTeamIdFromToken();
 
         return is_null($teamId) ? null : (int) $teamId;
+    }
+
+    /**
+     * @return array{enabled: bool, provider: string|null, repository: string|null, branch: string|null, github_connected: bool, webhook_url: string, webhook: array<string, mixed>|null, branch_note: string|null, message: string|null}
+     */
+    private function autoDeployPayload(User $user, Application $application): array
+    {
+        $repository = $this->githubRepository($application);
+        $payload = [
+            'enabled' => (bool) $application->settings->is_auto_deploy_enabled,
+            'provider' => $repository ? 'github' : null,
+            'repository' => $repository ? implode('/', $repository) : null,
+            'branch' => $application->git_branch,
+            'github_connected' => filled($user->space_github_token),
+            'webhook_url' => $this->githubWebhookUrl(),
+            'webhook' => null,
+            'branch_note' => $application->git_branch
+                ? 'Space deploys pushes to '.$application->git_branch.'. Pushes to any other branch are ignored.'
+                : null,
+            'message' => null,
+        ];
+
+        if (! $repository) {
+            $payload['message'] = 'Automatic deploy is available for GitHub repositories.';
+
+            return $payload;
+        }
+
+        if (blank($user->space_github_token)) {
+            $payload['message'] = 'Connect GitHub in Settings to create and check the push webhook.';
+
+            return $payload;
+        }
+
+        try {
+            $payload['webhook'] = $this->githubWebhookStatus($user, $repository);
+        } catch (\Throwable $e) {
+            $payload['message'] = userErrorMessage($e);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  array{0: string, 1: string}  $repository
+     * @return array{configured: bool, id: int|null, active: bool|null, events: array<int, string>, url: string}
+     */
+    private function githubWebhookStatus(User $user, array $repository): array
+    {
+        $url = $this->githubWebhookUrl();
+        $hooks = $this->githubClient($user)
+            ->get($this->githubApiPath($repository).'/hooks?per_page=100');
+
+        if ($hooks->failed()) {
+            throw new \RuntimeException($this->githubErrorMessage($hooks->json('message'), 'GitHub could not read the repository webhooks.'));
+        }
+
+        $hook = collect($hooks->json())->first(function ($candidate) use ($url): bool {
+            $hookUrl = data_get($candidate, 'config.url');
+
+            return is_string($hookUrl) && rtrim($hookUrl, '/') === $url;
+        });
+
+        if (! is_array($hook)) {
+            return ['configured' => false, 'id' => null, 'active' => null, 'events' => [], 'url' => $url];
+        }
+
+        return [
+            'configured' => true,
+            'id' => isset($hook['id']) ? (int) $hook['id'] : null,
+            'active' => isset($hook['active']) ? (bool) $hook['active'] : null,
+            'events' => array_values(array_filter((array) ($hook['events'] ?? []), 'is_string')),
+            'url' => $url,
+        ];
+    }
+
+    /**
+     * @param  array{0: string, 1: string}  $repository
+     */
+    private function ensureGithubWebhook(User $user, Application $application, array $repository): void
+    {
+        $secret = (string) $application->manual_webhook_secret_github;
+        if ($secret === '') {
+            $secret = str()->random(40);
+            $application->manual_webhook_secret_github = $secret;
+            $application->save();
+        }
+
+        $body = [
+            'name' => 'web',
+            'active' => true,
+            'events' => ['push'],
+            'config' => [
+                'url' => $this->githubWebhookUrl(),
+                'content_type' => 'json',
+                'secret' => $secret,
+                'insecure_ssl' => '0',
+            ],
+        ];
+        $status = $this->githubWebhookStatus($user, $repository);
+        $client = $this->githubClient($user);
+        $response = $status['configured'] && $status['id']
+            ? $client->patch($this->githubApiPath($repository).'/hooks/'.$status['id'], $body)
+            : $client->post($this->githubApiPath($repository).'/hooks', $body);
+
+        if ($response->failed()) {
+            throw new \RuntimeException($this->githubErrorMessage($response->json('message'), 'GitHub could not create the push webhook. Reconnect GitHub with repository access and try again.'));
+        }
+    }
+
+    /**
+     * @param  array{0: string, 1: string}  $repository
+     */
+    private function deleteGithubWebhook(User $user, array $repository): void
+    {
+        $status = $this->githubWebhookStatus($user, $repository);
+        if (! $status['configured'] || ! $status['id']) {
+            return;
+        }
+
+        $response = $this->githubClient($user)
+            ->delete($this->githubApiPath($repository).'/hooks/'.$status['id']);
+
+        if ($response->failed() && $response->status() !== 404) {
+            throw new \RuntimeException($this->githubErrorMessage($response->json('message'), 'GitHub could not remove the push webhook.'));
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string}|null
+     */
+    private function githubRepository(Application $application): ?array
+    {
+        $repository = trim((string) $application->git_repository);
+        if ($repository === '') {
+            return null;
+        }
+
+        if (preg_match('~github\.com[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?$~i', $repository, $matches)) {
+            return [$matches[1], preg_replace('/\.git$/i', '', $matches[2])];
+        }
+
+        if (preg_match('~^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$~', $repository, $matches)) {
+            return [$matches[1], preg_replace('/\.git$/i', '', $matches[2])];
+        }
+
+        return null;
+    }
+
+    private function githubClient(User $user): PendingRequest
+    {
+        return Http::withToken((string) $user->space_github_token)
+            ->withHeaders([
+                'Accept' => 'application/vnd.github+json',
+                'X-GitHub-Api-Version' => '2022-11-28',
+            ])
+            ->acceptJson()
+            ->timeout(15);
+    }
+
+    /**
+     * @param  array{0: string, 1: string}  $repository
+     */
+    private function githubApiPath(array $repository): string
+    {
+        return 'https://api.github.com/repos/'.rawurlencode($repository[0]).'/'.rawurlencode($repository[1]);
+    }
+
+    private function githubWebhookUrl(): string
+    {
+        return rtrim((string) config('app.url'), '/').'/webhooks/source/github/events/manual';
+    }
+
+    private function githubErrorMessage(mixed $message, string $fallback): string
+    {
+        return is_string($message) && trim($message) !== '' ? $message : $fallback;
     }
 
     private function importEnvironmentVariables(Application $application, string $text): int

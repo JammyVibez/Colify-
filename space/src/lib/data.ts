@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { apiGet, asArray, coolifyBaseUrl } from "./coolify";
+import { resourceState } from "./status";
 import type {
   Application,
   DashboardData,
@@ -16,6 +17,9 @@ import type {
   PlanPayload,
   ProfilePayload,
   AdminOverview,
+  VpsHealth,
+  VpsResourceRow,
+  MetricsPayload,
   ServiceTemplateCatalog,
   UsagePayload,
   PlatformStatus,
@@ -390,6 +394,71 @@ export async function getProfile(): Promise<LoadResult<{ profile: ProfilePayload
 export async function getAdminOverview(): Promise<LoadResult<{ overview: AdminOverview | null }>> {
   const res = await apiGet<AdminOverview>("/admin/overview");
   return { overview: res.data, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+}
+
+export async function getVpsHealth(): Promise<LoadResult<{ health: VpsHealth | null }>> {
+  const serversRes = await apiGet<Server[]>("/servers");
+  const servers = asArray<Server>(serversRes.data);
+  const server = servers.find((item) => item.name === "localhost") ?? servers[0] ?? null;
+
+  if (!server) {
+    return {
+      health: null,
+      ok: false,
+      error: serversRes.error ?? "No server is connected to this workspace.",
+    };
+  }
+
+  const [metricsRes, resourcesRes] = await Promise.all([
+    apiGet<MetricsPayload>(`/servers/${encodeURIComponent(server.uuid)}/metrics?minutes=60`),
+    apiGet<unknown>(`/servers/${encodeURIComponent(server.uuid)}/resources`),
+  ]);
+
+  const settings = (server.settings ?? {}) as Record<string, unknown>;
+  const resources = asArray<Record<string, unknown>>(resourcesRes.data).map<VpsResourceRow>((row) => ({
+    uuid: String(row.uuid ?? ""),
+    name: String(row.name ?? "Resource"),
+    type: String(row.type ?? "resource"),
+    status: row.status ? String(row.status) : null,
+  }));
+
+  const counts = resources.reduce(
+    (acc, row) => {
+      const type = row.type.toLowerCase();
+      if (type === "application") acc.applications += 1;
+      else if (type === "service") acc.services += 1;
+      else acc.databases += 1;
+
+      const state = resourceState(row.status);
+      if (state === "running") acc.running += 1;
+      if (state === "stopped") acc.stopped += 1;
+      return acc;
+    },
+    { applications: 0, databases: 0, services: 0, running: 0, stopped: 0 },
+  );
+
+  const metrics = metricsRes.data?.series ?? {};
+
+  return {
+    health: {
+      server: {
+        uuid: server.uuid,
+        name: server.name,
+        ip: server.ip ?? null,
+        reachable: server.is_reachable !== false && settings.is_reachable !== false,
+        metrics_enabled: metricsRes.data?.enabled ?? false,
+        docker_version: settings.docker_version ? String(settings.docker_version) : null,
+        compose_version: settings.compose_version ? String(settings.compose_version) : null,
+      },
+      metrics,
+      metrics_message: metricsRes.data?.message ?? null,
+      resources,
+      counts,
+      generated_at: new Date().toISOString(),
+    },
+    ok: serversRes.ok,
+    error: serversRes.ok ? null : (serversRes.error ?? null),
+  };
 }
 
 

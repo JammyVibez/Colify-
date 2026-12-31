@@ -1,11 +1,16 @@
 <?php
 
+use App\Jobs\DeleteProjectJob;
+use App\Jobs\DockerCleanupJob;
 use App\Models\Application;
 use App\Models\InstanceSettings;
 use App\Models\Project;
+use App\Models\Server;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
@@ -189,6 +194,67 @@ it('keeps the admin overview private to the platform owner', function () {
         ->assertOk()
         ->assertJsonPath('plan', 'pro')
         ->assertJsonPath('suspended', true);
+});
+
+it('lets the platform owner delete any project with its server resources', function () {
+    Queue::fake();
+
+    [$response, $customer] = registerSpaceUser('purge-customer@example.com');
+    $team = $customer->teams()->where('teams.id', '!=', 0)->firstOrFail();
+    $project = Project::query()->create([
+        'name' => 'Customer Project',
+        'team_id' => $team->id,
+        'space_owner_id' => $customer->id,
+    ]);
+
+    $ownerToken = platformOwner()->createToken('space', ['read', 'write', 'deploy', 'delete'], null, 0)->plainTextToken;
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($ownerToken)
+        ->deleteJson("/api/v1/admin/projects/{$project->uuid}", ['delete_backups' => true])
+        ->assertStatus(202);
+
+    Queue::assertPushed(DeleteProjectJob::class, fn (DeleteProjectJob $job): bool => $job->projectId === $project->id && $job->deleteBackups);
+});
+
+it('keeps maintenance and cache cleanup private to the platform owner', function () {
+    [$response] = registerSpaceUser('maintenance-customer@example.com');
+
+    $this->withToken($response->json('token'))
+        ->getJson('/api/v1/admin/maintenance')
+        ->assertForbidden();
+
+    $this->withToken($response->json('token'))
+        ->postJson('/api/v1/admin/maintenance/cache')
+        ->assertForbidden();
+});
+
+it('reports storage and queues Docker cleanup for the platform owner', function () {
+    Queue::fake();
+    Process::fake();
+
+    $platform = Server::factory()->make(['team_id' => 0, 'name' => 'Space Cloud']);
+    $platform->forceFill(['id' => 0])->save();
+
+    $ownerToken = platformOwner()->createToken('space', ['read', 'write', 'deploy', 'delete'], null, 0)->plainTextToken;
+    $this->app['auth']->forgetGuards();
+
+    $this->withToken($ownerToken)
+        ->getJson('/api/v1/admin/maintenance')
+        ->assertOk()
+        ->assertJsonStructure([
+            'server' => ['uuid', 'name', 'disk_usage'],
+            'storage' => ['cache_bytes', 'view_bytes', 'log_bytes'],
+        ]);
+
+    $this->withToken($ownerToken)
+        ->postJson('/api/v1/admin/maintenance/docker', [
+            'delete_unused_networks' => true,
+            'delete_unused_volumes' => false,
+        ])
+        ->assertStatus(202);
+
+    Queue::assertPushed(DockerCleanupJob::class);
 });
 
 it('blocks sign in and API calls for a suspended account', function () {

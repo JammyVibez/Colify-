@@ -20,8 +20,8 @@ final class SpaceSocialAuth
                 'client_id' => self::value(config('space.github.client_id')),
                 'client_secret' => self::value(config('space.github.client_secret')),
                 'redirect_uri' => self::value(config('space.github.redirect_uri'))
-                    ?: url('/api/v1/space/github/oauth/callback'),
-                'scopes' => 'read:user user:email',
+                    ?: self::publicUrl('/api/v1/space/github/oauth/callback'),
+                'scopes' => 'read:user user:email repo',
             ];
         }
 
@@ -31,7 +31,7 @@ final class SpaceSocialAuth
             'client_id' => self::value(data_get($config, 'client_id')),
             'client_secret' => self::value(data_get($config, 'client_secret')),
             'redirect_uri' => self::value(data_get($config, 'redirect_uri'))
-                ?: url('/api/v1/space/auth/oauth/'.$provider.'/callback'),
+                ?: self::publicUrl('/api/v1/space/auth/oauth/'.$provider.'/callback'),
             'scopes' => $provider === 'google' ? 'openid email profile' : 'account email',
         ];
     }
@@ -64,11 +64,18 @@ final class SpaceSocialAuth
             $options[$provider] = [
                 'enabled' => $enabled,
                 'label' => $labels[$provider],
-                'start_url' => $enabled ? url('/api/v1/space/auth/oauth/'.$provider.'/redirect') : null,
+                'start_url' => $enabled ? self::publicUrl('/api/v1/space/auth/oauth/'.$provider.'/redirect') : null,
             ];
         }
 
         return $options;
+    }
+
+    private static function publicUrl(string $path): string
+    {
+        $base = rtrim((string) config('app.url'), '/');
+
+        return ($base !== '' ? $base : rtrim(url('/'), '/')).'/'.ltrim($path, '/');
     }
 
     private static function value(mixed $value): ?string

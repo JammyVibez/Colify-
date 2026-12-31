@@ -37,6 +37,49 @@ final class SpaceGithub
         return (array) $response->json();
     }
 
+    public static function webhookUrl(): string
+    {
+        return rtrim((string) config('app.url'), '/').'/webhooks/source/github/events/manual';
+    }
+
+    /**
+     * Create or update the push webhook that the Space deployment endpoint accepts.
+     */
+    public static function ensureRepositoryWebhook(string $token, string $fullName, string $secret): void
+    {
+        $url = self::webhookUrl();
+        $client = self::client($token);
+        $hooks = $client->get(self::API.'/repos/'.$fullName.'/hooks', ['per_page' => 100]);
+        if ($hooks->failed()) {
+            throw new RuntimeException('GitHub could not read the repository webhooks.');
+        }
+
+        $hook = collect($hooks->json())
+            ->first(fn ($candidate) => is_array($candidate)
+                && is_string(data_get($candidate, 'config.url'))
+                && rtrim((string) data_get($candidate, 'config.url'), '/') === $url);
+
+        $body = [
+            'name' => 'web',
+            'active' => true,
+            'events' => ['push'],
+            'config' => [
+                'url' => $url,
+                'content_type' => 'json',
+                'secret' => $secret,
+                'insecure_ssl' => '0',
+            ],
+        ];
+
+        $response = is_array($hook) && isset($hook['id'])
+            ? $client->patch(self::API.'/repos/'.$fullName.'/hooks/'.$hook['id'], $body)
+            : $client->post(self::API.'/repos/'.$fullName.'/hooks', $body);
+
+        if ($response->failed()) {
+            throw new RuntimeException('GitHub could not create the push webhook. Reconnect GitHub with repository access and try again.');
+        }
+    }
+
     public static function detectBuildPack(string $token, string $fullName, string $branch): string
     {
         $response = self::client($token)->get(self::API.'/repos/'.$fullName.'/contents', ['ref' => $branch]);

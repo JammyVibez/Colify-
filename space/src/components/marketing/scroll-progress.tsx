@@ -33,7 +33,7 @@ export function ScrollProgress() {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[2px]">
       <div
-        className="h-full origin-left bg-gradient-to-r from-foreground/30 via-foreground to-foreground/40 transition-[transform] duration-150 ease-out"
+        className="h-full origin-left bg-foreground transition-[transform] duration-150 ease-out"
         style={{ transform: `scaleX(${progress})` }}
       />
     </div>

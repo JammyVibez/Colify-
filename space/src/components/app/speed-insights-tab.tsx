@@ -327,7 +327,7 @@ function HistoryPanel({ history }: { history: SpeedAudit[] }) {
         {ordered.map((audit) => (
           <div
             key={audit.uuid}
-            className="group relative flex-1 rounded-t-md bg-gradient-to-t from-surface-3 to-foreground/20 transition-all hover:from-primary/40 hover:to-primary"
+            className="group relative flex-1 rounded-t-md bg-foreground/15 transition-colors hover:bg-primary/50"
             style={{ height: `${Math.max(8, (audit.score / max) * 100)}%` }}
             title={`${audit.score}/100 · ${audit.ttfb_ms ?? "—"} ms TTFB`}
           />

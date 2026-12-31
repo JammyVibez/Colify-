@@ -146,7 +146,7 @@ function SidebarContent({
           onClick={onNavigate}
           className="group flex items-center gap-3 rounded-xl border border-border bg-surface-1 px-3 py-2.5 transition-colors hover:bg-surface-2"
         >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-cosmic text-[11px] font-bold text-white shadow-[0_6px_16px_-6px_rgba(161,161,170,0.9)]">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-cosmic text-[11px] font-bold shadow-[0_6px_16px_-6px_rgba(161,161,170,0.9)]">
             {initials || "S"}
           </span>
           <span className="min-w-0 flex-1">
@@ -224,7 +224,7 @@ function SidebarContent({
                 type="button"
                 className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors hover:bg-accent"
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-700 to-zinc-400 text-[11px] font-bold text-white">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[11px] font-bold text-white">
                   {initials || "S"}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -333,9 +333,7 @@ export function AppShell({
         {/* Ambient app background */}
         <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
           <div className="absolute inset-0 bg-background" />
-          <div className="absolute -right-[15%] -top-[20%] size-[560px] rounded-full bg-[radial-gradient(circle,rgba(161,161,170,0.13),transparent_65%)] blur-3xl" />
-          <div className="absolute -bottom-[20%] left-[20%] size-[520px] rounded-full bg-[radial-gradient(circle,rgba(161,161,170,0.08),transparent_65%)] blur-3xl" />
-          <div className="cosmic-grid absolute inset-0 opacity-30 [mask-image:radial-gradient(ellipse_at_50%_0%,#000_10%,transparent_70%)]" />
+          <div className="cosmic-grid absolute inset-0 opacity-25 [mask-image:linear-gradient(to_bottom,#000_0%,transparent_80%)]" />
         </div>
 
         {/* Desktop sidebar */}
@@ -446,7 +444,7 @@ export function AppShell({
                     <button
                       type="button"
                       aria-label="Account menu"
-                      className="flex size-9 items-center justify-center rounded-full bg-gradient-to-br from-zinc-700 to-zinc-400 text-[11px] font-bold text-white ring-2 ring-background transition-transform hover:scale-105 active:scale-95"
+                      className="flex size-9 items-center justify-center rounded-full bg-zinc-700 text-[11px] font-bold text-white ring-2 ring-background transition-transform hover:scale-105 active:scale-95"
                     >
                       {teamName
                         .split(/\s+/)
@@ -504,11 +502,11 @@ export function AppShell({
           </main>
 
           <footer className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 pb-8 text-[11.5px] text-muted-foreground/70 sm:px-6 lg:px-8">
-            <span>Space Cloud · Deploy in seconds</span>
-            <span className="inline-flex items-center gap-1.5">
+            <span>Space Cloud · Apps and databases</span>
+            <Link href="/status" className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground">
               <span className="size-1.5 rounded-full bg-foreground" />
-              All systems operational
-            </span>
+              Platform status
+            </Link>
           </footer>
         </div>
 

@@ -20,11 +20,10 @@ export function FAQ() {
               Questions
             </Badge>
             <h2 className="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">
-              Answers, <span className="text-gradient-brand">without the fluff</span>
+              Before you deploy.
             </h2>
             <p className="mt-4 max-w-sm text-pretty text-[15px] leading-relaxed text-muted-foreground">
-              Everything you need to know about how Space connects to your
-              managed server.
+              Short answers about branches, servers, logs, and where secrets live.
             </p>
           </Reveal>
 

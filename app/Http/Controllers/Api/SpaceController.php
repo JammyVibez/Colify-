@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\Application\GetRollbackImages;
 use App\Http\Controllers\Controller;
+use App\Jobs\DeleteProjectJob;
+use App\Jobs\DockerCleanupJob;
 use App\Models\Application;
 use App\Models\ApplicationDeploymentQueue;
 use App\Models\ApplicationPreview;
@@ -11,6 +13,7 @@ use App\Models\GiteaApp;
 use App\Models\GithubApp;
 use App\Models\GitlabApp;
 use App\Models\Project;
+use App\Models\Server;
 use App\Models\SpaceAlertEvent;
 use App\Models\SpaceAlertRule;
 use App\Models\Team;
@@ -21,7 +24,9 @@ use App\Support\SpacePlans;
 use App\Support\SpaceProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -537,6 +542,20 @@ class SpaceController extends Controller
             ])
             ->values();
 
+        $projects = Project::query()
+            ->withCount('applications')
+            ->latest()
+            ->limit(50)
+            ->get()
+            ->map(fn (Project $project) => [
+                'uuid' => $project->uuid,
+                'name' => $project->name,
+                'owner' => $ownerEmails[$project->space_owner_id] ?? null,
+                'applications' => (int) $project->applications_count,
+                'created_at' => $project->created_at?->toIso8601String(),
+            ])
+            ->values();
+
         $applicationNames = Application::query()->pluck('name', 'id');
 
         $deployments = ApplicationDeploymentQueue::query()
@@ -566,6 +585,7 @@ class SpaceController extends Controller
             ],
             'users' => $users,
             'applications' => $applications,
+            'projects' => $projects,
             'deployments' => $deployments,
         ]);
     }
@@ -597,6 +617,145 @@ class SpaceController extends Controller
             'plan' => SpacePlans::forUser($target),
             'suspended' => filled($target->space_suspended_at),
         ]);
+    }
+
+    public function adminDeleteProject(Request $request, string $uuid): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $project = Project::query()->where('uuid', $uuid)->first();
+        if (! $project) {
+            return response()->json(['message' => 'Project not found.'], 404);
+        }
+
+        DeleteProjectJob::dispatch($project->id, $request->boolean('delete_backups', true));
+
+        auditLog('api.admin.project_delete_queued', [
+            'admin_id' => $request->user()->id,
+            'project_uuid' => $project->uuid,
+            'project_name' => $project->name,
+            'team_id' => $project->team_id,
+        ]);
+
+        return response()->json([
+            'message' => 'Project deletion queued. Space is removing its containers, images, volumes, networks, and backups.',
+        ], 202);
+    }
+
+    public function adminMaintenance(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $server = Server::query()->find(0);
+        $diskUsage = null;
+        if ($server) {
+            try {
+                $diskUsage = $server->getDiskUsage();
+            } catch (\Throwable) {
+                $diskUsage = null;
+            }
+        }
+
+        return response()->json([
+            'server' => $server ? [
+                'uuid' => $server->uuid,
+                'name' => 'Space Cloud',
+                'disk_usage' => $diskUsage,
+            ] : null,
+            'storage' => [
+                'cache_bytes' => $this->directorySize(storage_path('framework/cache')),
+                'view_bytes' => $this->directorySize(storage_path('framework/views')),
+                'log_bytes' => $this->directorySize(storage_path('logs')),
+            ],
+            'generated_at' => now()->toIso8601String(),
+        ]);
+    }
+
+    public function adminClearCache(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $before = $this->directorySize(storage_path('framework/cache'))
+            + $this->directorySize(storage_path('framework/views'));
+        Artisan::call('optimize:clear');
+        $after = $this->directorySize(storage_path('framework/cache'))
+            + $this->directorySize(storage_path('framework/views'));
+
+        return response()->json([
+            'message' => 'Application cache, config cache, routes, and compiled views cleared.',
+            'freed_bytes' => max(0, $before - $after),
+            'output' => trim(Artisan::output()),
+        ]);
+    }
+
+    public function adminClearLogs(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $olderThanDays = max(0, (int) $request->input('older_than_days', 0));
+        $cutoff = $olderThanDays > 0 ? now()->subDays($olderThanDays)->getTimestamp() : null;
+        $deleted = 0;
+        $freed = 0;
+
+        foreach (File::glob(storage_path('logs/*.log')) as $path) {
+            if ($cutoff !== null && File::lastModified($path) >= $cutoff) {
+                continue;
+            }
+            $freed += File::size($path);
+            File::delete($path);
+            $deleted++;
+        }
+
+        return response()->json([
+            'message' => $deleted === 1 ? 'Deleted 1 log file.' : "Deleted {$deleted} log files.",
+            'deleted_files' => $deleted,
+            'freed_bytes' => $freed,
+        ]);
+    }
+
+    public function adminDockerCleanup(Request $request): JsonResponse
+    {
+        $this->authorizeAdmin($request);
+
+        $data = $request->validate([
+            'delete_unused_volumes' => ['sometimes', 'boolean'],
+            'delete_unused_networks' => ['sometimes', 'boolean'],
+        ]);
+
+        $server = Server::query()->find(0);
+        if (! $server) {
+            return response()->json(['message' => 'The platform server is not available.'], 422);
+        }
+
+        $volumes = (bool) ($data['delete_unused_volumes'] ?? false);
+        $networks = (bool) ($data['delete_unused_networks'] ?? true);
+        DockerCleanupJob::dispatch($server, true, $volumes, $networks);
+
+        auditLog('api.admin.docker_cleanup_queued', [
+            'admin_id' => $request->user()->id,
+            'delete_unused_volumes' => $volumes,
+            'delete_unused_networks' => $networks,
+        ]);
+
+        return response()->json([
+            'message' => $volumes
+                ? 'Docker cleanup queued. It removes stopped containers, unused images, build cache, networks, and unused volumes.'
+                : 'Docker cleanup queued. It removes stopped containers, unused images, build cache, and networks.',
+        ], 202);
+    }
+
+    private function directorySize(string $path): int
+    {
+        if (! is_dir($path)) {
+            return 0;
+        }
+
+        $bytes = 0;
+        foreach (File::allFiles($path) as $file) {
+            $bytes += $file->getSize();
+        }
+
+        return $bytes;
     }
 
     private function authorizeAdmin(Request $request): void

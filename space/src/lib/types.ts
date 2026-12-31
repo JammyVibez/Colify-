@@ -89,6 +89,7 @@ export type DeploymentRecord = {
   updated_at?: string | null;
   finished_at?: string | null;
   duration_seconds?: number | null;
+  logs?: string | unknown[] | null;
   [key: string]: unknown;
 };
 
@@ -279,6 +280,14 @@ export type RollbackImage = {
   source?: string | null;
 };
 
+export type AdminProjectRow = {
+  uuid: string;
+  name: string;
+  owner: string | null;
+  applications: number;
+  created_at: string | null;
+};
+
 export type AdminOverview = {
   totals: {
     users: number;
@@ -291,6 +300,7 @@ export type AdminOverview = {
   };
   users: AdminUserRow[];
   applications: AdminApplicationRow[];
+  projects: AdminProjectRow[];
   deployments: AdminDeploymentRow[];
 };
 
@@ -335,6 +345,56 @@ export type MetricsPayload = {
   minutes: number;
   series: Record<string, MetricSeries>;
   message?: string;
+};
+
+export type AutoDeployWebhook = {
+  configured: boolean;
+  id: number | null;
+  active: boolean | null;
+  events: string[];
+  url: string;
+};
+
+export type AutoDeployStatus = {
+  enabled: boolean;
+  provider: string | null;
+  repository: string | null;
+  branch: string | null;
+  github_connected: boolean;
+  webhook_url: string;
+  webhook: AutoDeployWebhook | null;
+  branch_note: string | null;
+  message: string | null;
+};
+
+export type VpsResourceRow = {
+  uuid: string;
+  name: string;
+  type: string;
+  status: string | null;
+};
+
+export type VpsHealth = {
+  server: {
+    uuid: string;
+    name: string;
+    ip: string | null;
+    reachable: boolean;
+    metrics_enabled: boolean;
+    docker_version: string | null;
+    compose_version: string | null;
+  };
+  metrics: Record<string, MetricSeries>;
+  metrics_message: string | null;
+  resources: VpsResourceRow[];
+  counts: {
+    applications: number;
+    databases: number;
+    services: number;
+    running: number;
+    stopped: number;
+  };
+  generated_at: string;
 };
 
 export type UsagePayload = {

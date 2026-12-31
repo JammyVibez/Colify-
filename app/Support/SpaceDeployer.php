@@ -9,7 +9,9 @@ use App\Models\PrivateKey;
 use App\Models\Project;
 use App\Models\Server;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 /**
  * Creates Space applications on the managed platform server. Private GitHub
@@ -34,7 +36,7 @@ final class SpaceDeployer
         ?string $serverUuid = null,
     ): array {
         $fullName = $owner.'/'.$repo;
-        $server = self::selectedServer($project, $serverUuid);
+        $server = self::selectedServer($project, $serverUuid, $user);
 
         if ($private === null) {
             $private = false;
@@ -130,6 +132,27 @@ final class SpaceDeployer
             'is_preview_deployments_enabled' => false,
         ]);
 
+        if (filled($token)) {
+            $secret = (string) $application->manual_webhook_secret_github;
+            if ($secret === '') {
+                $secret = str()->random(40);
+                $application->forceFill(['manual_webhook_secret_github' => $secret])->save();
+            }
+
+            try {
+                SpaceGithub::ensureRepositoryWebhook((string) $token, $fullName, $secret);
+            } catch (Throwable $e) {
+                // A token without webhook scope can still deploy. Keep auto deploy
+                // off until the owner creates the hook from the application page.
+                $application->settings()->update(['is_auto_deploy_enabled' => false]);
+                Log::warning('Space could not create the GitHub push webhook.', [
+                    'application_uuid' => $application->uuid,
+                    'repository' => $fullName,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
         $application->isConfigurationChanged(true);
 
         return [
@@ -141,17 +164,22 @@ final class SpaceDeployer
         ];
     }
 
-    public static function selectedServer(Project $project, ?string $serverUuid): Server
+    public static function selectedServer(Project $project, ?string $serverUuid, ?User $user = null): Server
     {
         if (blank($serverUuid)) {
             return self::platformServer($project);
         }
 
-        $server = Server::query()
-            ->where('team_id', $project->team_id)
-            ->where('uuid', $serverUuid)
-            ->first();
+        $query = Server::query()->where('uuid', $serverUuid);
+        if (SpacePlans::isSpaceAccount($user)) {
+            // The server list shows the shared platform server with the customer's
+            // team id, while the stored server still belongs to the root team.
+            $query->whereIn('team_id', [(int) $project->team_id, 0]);
+        } else {
+            $query->where('team_id', $project->team_id);
+        }
 
+        $server = $query->first();
         if (! $server instanceof Server) {
             throw new RuntimeException('The selected server is not available in this workspace.');
         }

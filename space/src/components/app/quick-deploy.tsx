@@ -36,7 +36,7 @@ export function QuickDeploy() {
       <div className="pointer-events-none absolute -bottom-20 right-10 size-44 rounded-full bg-zinc-500/10 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-cosmic text-white shadow-[0_10px_24px_-8px_rgba(161,161,170,0.85)]">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-cosmic shadow-[0_10px_24px_-8px_rgba(161,161,170,0.85)]">
             <Rocket className="size-4.5" />
           </span>
           <div>

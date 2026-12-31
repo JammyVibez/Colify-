@@ -70,9 +70,9 @@ export default async function ProjectDetailPage({
               </Link>
             </Button>
             <ConfirmAction
-              endpoint={`projects/${encodeURIComponent(project.uuid)}?delete_resources=1`}
+              endpoint={`projects/${encodeURIComponent(project.uuid)}?delete_resources=1&delete_backups=1`}
               title={`Delete ${project.name}?`}
-              description="This permanently deletes the project, its environments, and every app, database, and service inside it. Running containers are stopped and removed. This cannot be undone."
+              description="This permanently deletes the project, its environments, every app, database, and service inside it, and their backups. Running containers, images, volumes, and networks are removed from the server. This cannot be undone."
               successTitle={`${project.name} deleted`}
               confirmLabel="Delete project"
               pendingLabel="Deleting project"

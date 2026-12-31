@@ -11,7 +11,6 @@ import {
   Rocket,
   Server,
   Settings,
-  Sparkles,
   Terminal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -125,24 +124,24 @@ function Overview() {
       <div className="flex items-center justify-between">
         <div>
           <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Overview</p>
-          <p className="mt-0.5 text-lg font-semibold tracking-tight">Welcome back, Acme</p>
+          <p className="mt-0.5 text-lg font-semibold tracking-tight">Example workspace</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2 py-1 text-[10px] text-muted-foreground">
           <span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
-          All systems operational
+          Sample data
         </span>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <MiniStat icon={Boxes} label="Applications" value="24" />
-        <MiniStat icon={Database} label="Databases" value="9" />
-        <MiniStat icon={Server} label="Servers" value="6" />
+        <MiniStat icon={Boxes} label="Applications" value="3" />
+        <MiniStat icon={Database} label="Databases" value="2" />
+        <MiniStat icon={Server} label="Servers" value="1" />
       </div>
 
       <div className="rounded-xl border border-border bg-surface-1 p-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-medium">Deployment activity</span>
-          <span className="font-mono text-[9px] text-muted-foreground">last 14 days</span>
+          <span className="font-mono text-[9px] text-muted-foreground">example activity</span>
         </div>
         <div className="mt-1 text-foreground/80">
           <Sparkline values={series} />
@@ -174,9 +173,9 @@ function Deploys() {
       <div className="flex items-center justify-between">
         <div>
           <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">Deploys</p>
-          <p className="mt-0.5 text-lg font-semibold tracking-tight">Everything shipping</p>
+          <p className="mt-0.5 text-lg font-semibold tracking-tight">Recent deploys</p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-lg bg-cosmic px-2.5 py-1 text-[10px] font-medium text-white">
+        <span className="inline-flex items-center gap-1.5 rounded-lg bg-cosmic px-2.5 py-1 text-[10px] font-medium">
           <Rocket className="size-3" />
           New deploy
         </span>
@@ -275,11 +274,10 @@ function Logs() {
       <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <Activity className="size-3 text-emerald-400" />
-          99.99% uptime
+          Live runtime output
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <Sparkles className="size-3" />
-          AI summaries
+          Build and runtime logs
         </span>
       </div>
     </div>
@@ -294,27 +292,25 @@ export function ProductPreview() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-1 px-3 py-1 text-xs text-muted-foreground">
-            <Sparkles className="size-3.5 text-foreground" />
-            The whole platform, one screen
+            <LayoutDashboard className="size-3.5 text-foreground" />
+            Product preview
           </span>
           <h2 className="mt-5 text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem]">
-            A control panel that <span className="text-gradient-brand">feels instant</span>
+            One workspace for the whole deploy.
           </h2>
           <p className="mt-4 text-pretty text-[15.5px] leading-relaxed text-muted-foreground">
-            Status, deploys, and logs update live. Every action is one click away,
-            and nothing makes you wait for a page to reload.
+            Open an application to see its status, build output, runtime logs,
+            environment variables, and deployment history in one place.
           </p>
         </div>
 
         <div className="relative mt-12">
-          <div className="pointer-events-none absolute -inset-x-10 -top-10 bottom-0 rounded-[40px] bg-[radial-gradient(ellipse_at_top,rgba(161,161,170,0.18),transparent_65%)] blur-3xl" />
-
           <motion.div
             initial={{ opacity: 0, y: 28 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-80px" }}
             transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-            className="relative overflow-hidden rounded-2xl border border-border bg-card-solid/80 shadow-[0_60px_140px_-50px_rgba(0,0,0,0.9)] backdrop-blur-2xl"
+            className="relative overflow-hidden rounded-2xl border border-border bg-card shadow-[0_30px_80px_-40px_rgba(0,0,0,0.35)]"
           >
             {/* Browser chrome */}
             <div className="flex items-center gap-3 border-b border-border/70 px-4 py-3">

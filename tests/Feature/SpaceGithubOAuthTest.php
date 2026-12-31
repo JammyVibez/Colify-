@@ -23,6 +23,7 @@ function oauthSpaceUser(): array
 beforeEach(function () {
     config()->set('app.maintenance.store', 'array');
     config()->set('constants.coolify.self_hosted', true);
+    config()->set('app.url', 'https://api.space.test');
     config()->set('space.url', 'https://space.test');
     config()->set('space.github.client_id', 'client-id');
     config()->set('space.github.client_secret', 'client-secret');
@@ -70,7 +71,8 @@ it('connects GitHub through OAuth and redirects back to Space', function () {
     expect($start->json('url'))
         ->toStartWith('https://github.com/login/oauth/authorize?')
         ->toContain('client_id=client-id')
-        ->toContain('scope=read%3Auser+repo');
+        ->toContain('scope=read%3Auser+repo')
+        ->toContain('redirect_uri='.urlencode('https://api.space.test/api/v1/space/github/oauth/callback'));
 
     $this->get('/api/v1/space/github/oauth/callback?code=code-123&state='.urlencode($start->json('state')))
         ->assertRedirect('https://space.test/github/connected?github=connected&return_to=%2Fdeploy');

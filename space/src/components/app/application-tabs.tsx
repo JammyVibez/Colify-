@@ -32,6 +32,8 @@ import { ResourceIcon } from "./resource-icon";
 import { ApplicationSettingsTab } from "./application-settings-tab";
 import { ApplicationRollbackTab } from "./application-rollback-tab";
 import { LiveMetrics } from "./live-metrics";
+import { AutoDeployCard } from "./auto-deploy-card";
+import { DeploymentLogsButton } from "./deployment-logs-button";
 import { ApplicationPreviewsTab } from "./application-previews-tab";
 import { DomainsTab } from "./domains-tab";
 import { SpeedInsightsTab } from "./speed-insights-tab";
@@ -94,7 +96,7 @@ export function ApplicationTabs({
             <KeyRound />
             Environment
             <span className="ml-1 rounded-md bg-surface-3 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
-              {envs.length}
+              {new Set(envs.map((env) => env.key)).size}
             </span>
           </TabsTrigger>
           <TabsTrigger value="deployments">
@@ -263,6 +265,14 @@ export function ApplicationTabs({
             )}
           </section>
         </div>
+
+        <div className="mt-4 grid gap-4">
+          <AutoDeployCard application={application} />
+          <LiveMetrics
+            endpoint={`applications/${encodeURIComponent(application.uuid)}/metrics`}
+            title="Live application metrics"
+          />
+        </div>
       </TabsContent>
 
       <TabsContent value="domains">
@@ -321,7 +331,14 @@ export function ApplicationTabs({
                       : formatDuration(dep.created_at, dep.finished_at)}
                   </span>
                   <TimeAgo value={dep.created_at} className="text-[11px] text-muted-foreground" />
-                  <div className="flex sm:justify-end">
+                  <div className="flex items-center gap-1.5 sm:justify-end">
+                    <DeploymentLogsButton
+                      deploymentUuid={dep.uuid}
+                      initialLogs={dep.logs}
+                      status={dep.status}
+                      applicationName={application.name}
+                      iconOnly
+                    />
                     {dep.status === "queued" || dep.status === "in_progress" ? (
                       <Button
                         type="button"
@@ -332,9 +349,7 @@ export function ApplicationTabs({
                       >
                         {cancelling === dep.uuid ? "Cancelling..." : "Cancel"}
                       </Button>
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground">—</span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               ))}

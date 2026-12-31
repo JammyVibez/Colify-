@@ -2,14 +2,62 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
+import { ClipboardPaste, Eye, EyeOff, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { EnvVar } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+
+type ParsedEnv = { key: string; value: string };
+
+function parseDotenv(text: string): { entries: ParsedEnv[]; ignored: number } {
+  const entries: ParsedEnv[] = [];
+  const seen = new Set<string>();
+  let ignored = 0;
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    let line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    if (line.startsWith("export ")) line = line.slice(7).trim();
+
+    const separator = line.indexOf("=");
+    if (separator < 1) {
+      ignored += 1;
+      continue;
+    }
+
+    const key = line.slice(0, separator).trim();
+    let value = line.slice(separator + 1).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || seen.has(key)) {
+      ignored += 1;
+      continue;
+    }
+
+    seen.add(key);
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      value = value.slice(1, -1);
+    }
+    entries.push({ key, value });
+  }
+
+  return { entries, ignored };
+}
 
 export function EnvManager({
   applicationUuid,
@@ -54,12 +102,71 @@ export function EnvManager({
   const [pending, setPending] = React.useState(false);
   const [deleting, setDeleting] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [pasteOpen, setPasteOpen] = React.useState(false);
+  const [pasteText, setPasteText] = React.useState("");
+  const [pastePending, setPastePending] = React.useState(false);
+  const [pasteError, setPasteError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     setItems(envs);
   }, [envs]);
 
   const rows = React.useMemo(() => Array.from(groupRows(items).values()), [items, groupRows]);
+  const parsedPaste = React.useMemo(() => parseDotenv(pasteText), [pasteText]);
+
+  const importPaste = async () => {
+    if (pastePending) return;
+    if (parsedPaste.entries.length === 0) {
+      setPasteError("Paste at least one KEY=value line.");
+      return;
+    }
+
+    setPastePending(true);
+    setPasteError(null);
+    try {
+      const isApplication = resourcePath.startsWith("applications/");
+      const res = await fetch(
+        isApplication
+          ? `/api/coolify/space/ops/applications/${encodeURIComponent(applicationUuid)}/env`
+          : `/api/coolify/${resourcePath}/envs/bulk`,
+        {
+          method: isApplication ? "POST" : "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isApplication
+              ? { env: pasteText }
+              : {
+                  data: parsedPaste.entries.map((entry) => ({
+                    key: entry.key,
+                    value: entry.value,
+                    is_preview: false,
+                  })),
+                },
+          ),
+        },
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        imported?: number;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || data.message || "Could not import the variables.");
+      }
+
+      const count = typeof data.imported === "number" ? data.imported : parsedPaste.entries.length;
+      toast.success(`${count} variable${count === 1 ? "" : "s"} imported`, {
+        description: "Deploy again to apply the new environment.",
+      });
+      setPasteOpen(false);
+      setPasteText("");
+      router.refresh();
+    } catch (err) {
+      setPasteError(err instanceof Error ? err.message : "Could not import the variables.");
+    } finally {
+      setPastePending(false);
+    }
+  };
 
   const add = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -142,10 +249,23 @@ export function EnvManager({
             {description ?? `${rows.length} variable${rows.length === 1 ? "" : "s"} · stored in your Space workspace`}
           </p>
         </div>
-        <Button size="sm" variant={adding ? "secondary" : "default"} onClick={() => setAdding((v) => !v)}>
-          <Plus className="size-3.5" />
-          {adding ? "Close" : "Add variable"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setPasteError(null);
+              setPasteOpen(true);
+            }}
+          >
+            <ClipboardPaste className="size-3.5" />
+            Paste .env
+          </Button>
+          <Button size="sm" variant={adding ? "secondary" : "default"} onClick={() => setAdding((v) => !v)}>
+            <Plus className="size-3.5" />
+            {adding ? "Close" : "Add variable"}
+          </Button>
+        </div>
       </div>
 
       {adding && (
@@ -262,6 +382,81 @@ export function EnvManager({
           </div>
         )}
       </div>
+
+      <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Paste environment variables</DialogTitle>
+            <DialogDescription>
+              Drop in a .env file or paste KEY=value lines. Comments, blank lines, and <code>export</code>{" "}
+              prefixes are ignored.
+            </DialogDescription>
+          </DialogHeader>
+
+          <Textarea
+            value={pasteText}
+            onChange={(event) => {
+              setPasteText(event.target.value);
+              setPasteError(null);
+            }}
+            placeholder={"DATABASE_URL=postgres://user:pass@host:5432/db\nSTRIPE_SECRET_KEY=sk_live_...\n# comments are skipped\nNEXT_PUBLIC_API_URL=https://api.example.com"}
+            spellCheck={false}
+            className="min-h-[220px] resize-y font-mono text-[12px] leading-relaxed"
+            autoFocus
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="font-mono text-[10px]">
+                {parsedPaste.entries.length} detected
+              </Badge>
+              {parsedPaste.ignored > 0 && (
+                <span className="text-[11.5px] text-muted-foreground">
+                  {parsedPaste.ignored} line{parsedPaste.ignored === 1 ? "" : "s"} skipped
+                </span>
+              )}
+            </div>
+            <span className="text-[11.5px] text-muted-foreground">
+              Values are stored encrypted and hidden by default.
+            </span>
+          </div>
+
+          {parsedPaste.entries.length > 0 && (
+            <div className="max-h-36 overflow-auto rounded-xl border border-border bg-surface-1 p-3">
+              <div className="flex flex-wrap gap-1.5">
+                {parsedPaste.entries.map((entry) => (
+                  <span
+                    key={entry.key}
+                    className="rounded-md border border-border bg-background/60 px-1.5 py-0.5 font-mono text-[10.5px] text-foreground/80"
+                  >
+                    {entry.key}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {pasteError && (
+            <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-[12.5px] text-destructive">
+              {pasteError}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPasteOpen(false)} disabled={pastePending}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void importPaste()}
+              disabled={pastePending || parsedPaste.entries.length === 0}
+            >
+              {pastePending ? <Loader2 className="size-3.5 animate-spin" /> : <ClipboardPaste className="size-3.5" />}
+              Import {parsedPaste.entries.length || ""} variable
+              {parsedPaste.entries.length === 1 ? "" : "s"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

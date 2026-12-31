@@ -13,7 +13,7 @@ class DeleteProject
      *
      * @return array{applications: int, databases: int, services: int}
      */
-    public function handle(Project $project, bool $deleteResources = false): array
+    public function handle(Project $project, bool $deleteResources = false, bool $deleteBackups = false): array
     {
         $deleted = [
             'applications' => 0,
@@ -24,19 +24,19 @@ class DeleteProject
         if ($deleteResources) {
             foreach ($project->applications()->get() as $application) {
                 $application->delete();
-                DeleteResourceJob::dispatch(resource: $application);
+                DeleteResourceJob::dispatch(resource: $application, deleteBackups: $deleteBackups);
                 $deleted['applications']++;
             }
 
             foreach ($project->databases() as $database) {
                 $database->delete();
-                DeleteResourceJob::dispatch(resource: $database);
+                DeleteResourceJob::dispatch(resource: $database, deleteBackups: $deleteBackups);
                 $deleted['databases']++;
             }
 
             foreach ($project->services()->get() as $service) {
                 $service->delete();
-                DeleteResourceJob::dispatch(resource: $service);
+                DeleteResourceJob::dispatch(resource: $service, deleteBackups: $deleteBackups);
                 $deleted['services']++;
             }
         }

@@ -47,11 +47,11 @@ async function ProjectsContent() {
             <Link
               key={project.uuid}
               href={`/projects/${project.uuid}`}
-              className="card-glow group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card p-4 backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-1 hover:shadow-[0_24px_50px_-32px_rgba(0,0,0,0.7)] active:scale-[0.995] sm:p-5"
+              className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-1 hover:shadow-[0_24px_50px_-32px_rgba(0,0,0,0.35)] active:scale-[0.995] sm:p-5"
             >
               <div className="pointer-events-none absolute -right-12 -top-14 size-36 rounded-full bg-primary/10 opacity-60 blur-3xl transition-opacity duration-300 group-hover:opacity-100" />
               <div className="relative flex items-start justify-between">
-                <span className="flex size-10 items-center justify-center rounded-2xl border border-border bg-gradient-to-br from-primary/25 to-[#a1a1aa]/10 text-foreground shadow-[0_1px_0_rgba(255,255,255,0.07)_inset] sm:size-11">
+                <span className="flex size-10 items-center justify-center rounded-2xl border border-border bg-surface-2 text-foreground sm:size-11">
                   <FolderKanban className="size-4.5 sm:size-5" />
                 </span>
                 <ArrowUpRight className="size-4 text-muted-foreground transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { OrbitVisual } from "./orbit-visual";
+import { HeroPanel } from "./hero-panel";
 import { TerminalDemo } from "./terminal-demo";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
@@ -20,12 +20,10 @@ export function Hero() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, ease: easeOut }}
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-1 py-1 pl-1.5 pr-3 text-xs text-muted-foreground backdrop-blur"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-1 py-1 pl-1.5 pr-3 text-xs text-muted-foreground"
             >
-              <span className="inline-flex items-center gap-1 rounded-full bg-cosmic px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-white">
-                New
-              </span>
-              One-click deploys · on your servers
+              <span className="inline-flex size-1.5 rounded-full bg-emerald-500" />
+              Git deploys · managed databases · live logs
               <ArrowRight className="size-3" />
             </motion.div>
 
@@ -33,10 +31,10 @@ export function Hero() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 0.08, ease: easeOut }}
-              className="mt-6 text-balance text-[2.65rem] font-semibold leading-[1.03] tracking-[-0.035em] sm:text-6xl lg:text-[4.25rem]"
+              className="mt-6 text-balance text-[2.5rem] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-5xl lg:text-[3.5rem]"
             >
-              Deploy at the{" "}
-              <span className="text-gradient-brand">speed of thought.</span>
+              Deploy your app.
+              <br className="hidden sm:block" /> See the whole stack.
             </motion.h1>
 
             <motion.p
@@ -45,9 +43,8 @@ export function Hero() {
               transition={{ duration: 0.8, delay: 0.18, ease: easeOut }}
               className="mx-auto mt-6 max-w-xl text-pretty text-[16.5px] leading-relaxed text-muted-foreground sm:text-lg lg:mx-0"
             >
-              Space is the fastest control panel for your own servers. Push code
-              and get a live URL in seconds. Apps, databases, services, and
-              servers with no YAML and no waiting.
+              Connect a repository. Space builds it, starts it, and gives you a
+              live URL. Domains, databases, and logs stay in the same workspace.
             </motion.p>
 
             <motion.div
@@ -58,13 +55,13 @@ export function Hero() {
             >
               <Button asChild size="lg" className="group w-full sm:w-auto">
                 <Link href="/register">
-                  Start deploying free
+                  Deploy an app
                   <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                 </Link>
               </Button>
               <Button asChild size="lg" variant="secondary" className="w-full sm:w-auto">
                 <Link href="#how">
-                  See how it works
+                  See a deploy
                   <ArrowRight className="size-3.5" />
                 </Link>
               </Button>
@@ -78,24 +75,24 @@ export function Hero() {
             >
               <span className="inline-flex items-center gap-1.5">
                 <CircleCheck className="size-3.5 text-foreground" />
-                Zero-downtime releases
+                Health-checked releases
               </span>
               <span className="hidden h-3 w-px bg-border sm:block" />
               <span className="inline-flex items-center gap-1.5">
                 <CircleCheck className="size-3.5 text-foreground" />
-                HTTPS included
+                HTTPS and domains
               </span>
               <span className="hidden h-3 w-px bg-border sm:block" />
               <span className="inline-flex items-center gap-1.5">
                 <CircleCheck className="size-3.5 text-foreground" />
-                Managed in Space Cloud
+                Build and runtime logs
               </span>
             </motion.div>
           </div>
 
           {/* Visual */}
           <div className="relative">
-            <OrbitVisual />
+            <HeroPanel />
           </div>
         </div>
 
@@ -103,11 +100,10 @@ export function Hero() {
         <div id="demo" className="mx-auto mt-16 max-w-3xl sm:mt-24">
           <div className="mb-5 text-center">
             <p className="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-muted-foreground">
-              From push to production
+              Sample deploy
             </p>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-              Watch a deploy happen in{" "}
-              <span className="text-gradient-brand">seconds</span>
+              What happens after <code className="font-mono text-[0.9em]">git push</code>
             </h2>
           </div>
           <TerminalDemo />

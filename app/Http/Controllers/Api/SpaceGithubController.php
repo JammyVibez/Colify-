@@ -405,7 +405,14 @@ class SpaceGithubController extends Controller
 
     private function oauthRedirectUri(): string
     {
-        return (string) (config('space.github.redirect_uri') ?: url('/api/v1/space/github/oauth/callback'));
+        $configured = config('space.github.redirect_uri');
+        if (is_string($configured) && trim($configured) !== '') {
+            return trim($configured);
+        }
+
+        $base = rtrim((string) config('app.url'), '/');
+
+        return ($base !== '' ? $base : rtrim(url('/'), '/')).'/api/v1/space/github/oauth/callback';
     }
 
     private function safeReturnTo(?string $path): string

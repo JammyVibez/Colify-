@@ -56,11 +56,11 @@ export default async function ServersPage() {
               <Link
                 key={server.uuid}
                 href={`/servers/${server.uuid}`}
-                className="card-glow group relative overflow-hidden rounded-2xl border border-border bg-card p-5 backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-1 hover:shadow-[0_24px_60px_-32px_rgba(0,0,0,0.55)]"
+                className="group relative overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-1 hover:shadow-[0_24px_60px_-32px_rgba(0,0,0,0.35)]"
               >
                 <div className="pointer-events-none absolute -right-12 -top-14 size-36 rounded-full bg-primary/10 blur-3xl" />
                 <div className="relative flex items-start justify-between gap-3">
-                  <span className="flex size-12 items-center justify-center rounded-2xl border border-border bg-gradient-to-br from-primary/25 to-[#a1a1aa]/10 text-foreground">
+                  <span className="flex size-12 items-center justify-center rounded-2xl border border-border bg-surface-2 text-foreground">
                     <ServerIcon className="size-5" />
                   </span>
                   <ArrowUpRight className="size-4 text-muted-foreground transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />

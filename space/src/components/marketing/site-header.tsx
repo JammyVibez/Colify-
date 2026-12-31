@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 const links = [
   { label: "Features", href: "#features" },
   { label: "How it works", href: "#how" },
-  { label: "Speed", href: "#speed" },
+  { label: "Deploys", href: "#speed" },
   { label: "Pricing", href: "#pricing" },
   { label: "FAQ", href: "#faq" },
 ];
@@ -110,9 +110,9 @@ export function SiteHeader() {
             <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
               <Link href="/login">Sign in</Link>
             </Button>
-            <Button asChild size="sm" className="shine hidden sm:inline-flex">
+            <Button asChild size="sm" className="hidden sm:inline-flex">
               <Link href="/register">
-                Start deploying
+                Deploy an app
                 <ArrowUpRight className="size-3.5" />
               </Link>
             </Button>
@@ -161,7 +161,7 @@ export function SiteHeader() {
               </Button>
               <Button asChild>
                 <Link href="/register" onClick={() => setOpen(false)}>
-                  Start free
+                  Create account
                 </Link>
               </Button>
             </div>

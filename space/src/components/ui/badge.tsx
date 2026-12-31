@@ -18,7 +18,7 @@ const badgeVariants = cva(
         danger:
           "border-foreground/25 bg-foreground/[0.06] text-foreground",
         cosmic:
-          "border-transparent bg-cosmic text-white shadow-[0_4px_14px_-4px_rgba(161,161,170,0.6)]",
+          "border-transparent bg-cosmic",
       },
     },
     defaultVariants: {

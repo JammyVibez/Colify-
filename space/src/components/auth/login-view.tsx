@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Loader2, Rocket, ShieldCheck, Timer } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, Rocket, ShieldCheck, Terminal } from "lucide-react";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { SocialButtons } from "@/components/auth/social-buttons";
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,9 @@ type Props = {
 };
 
 const bullets = [
-  { icon: Rocket, title: "Ship in seconds", text: "Push to Git and go live." },
-  { icon: ShieldCheck, title: "Secure by default", text: "HTTPS and safe sessions." },
-  { icon: Timer, title: "Live logs", text: "Watch builds as they run." },
+  { icon: Rocket, title: "Projects", text: "Apps and databases together." },
+  { icon: ShieldCheck, title: "Sessions", text: "An HTTP-only session cookie." },
+  { icon: Terminal, title: "Logs", text: "Build and runtime output." },
 ];
 
 export function LoginView({ backendOnline, social, initialError }: Props) {
@@ -63,21 +63,19 @@ export function LoginView({ backendOnline, social, initialError }: Props) {
 
   return (
     <AuthFrame
-      eyebrow="Space launch control"
+      eyebrow="Sign in"
       headline={
-        <>
-          Welcome back to <span className="text-gradient-brand">mission control.</span>
-        </>
+        <>Sign in to Space.</>
       }
-      description="Sign in to deploy apps, manage databases, and watch every server from one fast place. Your workspace is exactly where you left it."
+      description="Open your projects, applications, databases, and deployment history."
       bullets={bullets}
-      footerNote="Space Cloud · Deploy apps in seconds. Your session stays on Space servers."
+      footerNote="Space Cloud · Your session stays on Space servers."
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Sign in</p>
           <h2 className="mt-1.5 text-[24px] font-semibold tracking-[-0.03em]">Welcome back</h2>
-          <p className="mt-1 text-[12.5px] text-muted-foreground">Pick up where you left off.</p>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">Use the email and password for your Space account.</p>
         </div>
         <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface-1 text-foreground">
           <Rocket className="size-4" />
@@ -85,7 +83,7 @@ export function LoginView({ backendOnline, social, initialError }: Props) {
       </div>
 
       {!backendOnline && (
-        <p className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/10 px-3.5 py-2.5 text-[12.5px] text-amber-200">
+        <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[12.5px] text-amber-700 dark:text-amber-300">
           Space is offline right now. Try again in a moment.
         </p>
       )}

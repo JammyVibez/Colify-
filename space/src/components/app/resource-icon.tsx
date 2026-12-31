@@ -37,7 +37,7 @@ export function ResourceIcon({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center border border-border bg-gradient-to-br from-primary/20 to-[#a1a1aa]/10 text-foreground shadow-[0_1px_0_rgba(255,255,255,0.06)_inset]",
+        "inline-flex shrink-0 items-center justify-center border border-border bg-surface-2 text-foreground",
         box,
         className,
       )}

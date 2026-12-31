@@ -441,7 +441,7 @@ export function AddCloudServerDialog() {
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <span className="flex size-8 items-center justify-center rounded-xl bg-cosmic text-white">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-cosmic">
               <CloudCog className="size-4" />
             </span>
             Add a cloud server
@@ -466,7 +466,6 @@ export function AddCloudServerDialog() {
                     : "border-border bg-surface-1 hover:border-foreground/20 hover:bg-surface-2",
                 )}
               >
-                <div className={cn("pointer-events-none absolute -right-8 -top-8 size-24 rounded-full bg-gradient-to-br blur-2xl", item.accent)} />
                 <div className="relative flex items-center gap-2">
                   <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-card">
                     <Cloud className="size-4" />

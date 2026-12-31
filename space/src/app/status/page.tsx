@@ -8,7 +8,7 @@ import { formatRelativeTime, humanize } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Status",
-  description: "Live health of the Space control plane, database, cache, and deployment queue.",
+  description: "Live health of Space, its database, cache, and deployment queue.",
   alternates: { canonical: "/status" },
 };
 export const dynamic = "force-dynamic";
@@ -20,7 +20,6 @@ export default async function StatusPage() {
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-background px-5 py-10 sm:px-8">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_at_top,rgba(161,161,170,0.12),transparent_65%)]" />
       <div className="relative mx-auto max-w-3xl">
         <div className="flex items-center justify-between">
           <Link href="/" aria-label="Space home">
@@ -50,7 +49,7 @@ export default async function StatusPage() {
           </h1>
           <p className="mx-auto mt-2 max-w-md text-pretty text-sm leading-relaxed text-muted-foreground">
             {status
-              ? "Live health of the Space control plane, database, and deployment queue."
+              ? "Live health of Space, its database, and deployment queue."
               : "Space could not reach the status endpoint. The API may be restarting."}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">

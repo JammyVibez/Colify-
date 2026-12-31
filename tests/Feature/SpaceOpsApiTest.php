@@ -4,6 +4,7 @@ use App\Actions\Application\GetRollbackImages;
 use App\Models\Application;
 use App\Models\ApplicationPreview;
 use App\Models\EnvironmentVariable;
+use App\Models\GithubApp;
 use App\Models\InstanceSettings;
 use App\Models\Project;
 use App\Models\Server;
@@ -14,6 +15,7 @@ use App\Models\StandalonePostgresql;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
@@ -216,6 +218,146 @@ it('imports a pasted dotenv file into an application', function () {
     expect($variables['DATABASE_URL'])->toBe('postgres://space:secret@db:5432/app')
         ->and($variables['STRIPE_KEY'])->toBe('sk_live_123')
         ->and($variables['EMPTY'])->toBe('');
+});
+
+it('enables auto deploy and creates a signed GitHub push webhook', function () {
+    $created = false;
+    Http::fake(function ($request) use (&$created) {
+        if ($request->method() === 'GET') {
+            return Http::response($created ? [[
+                'id' => 123,
+                'active' => true,
+                'events' => ['push'],
+                'config' => ['url' => config('app.url').'/webhooks/source/github/events/manual'],
+            ]] : [], 200);
+        }
+
+        $created = true;
+
+        return Http::response(['id' => 123, 'active' => true, 'events' => ['push']], 201);
+    });
+
+    [$response, $user] = spaceOpsRegister('autodeploy@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Auto Deploy Project'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+        'git_repository' => 'octocat/hello-world',
+        'git_branch' => 'main',
+        'source_type' => GithubApp::class,
+        'source_id' => 0,
+    ]);
+    $application->settings()->update(['is_auto_deploy_enabled' => false]);
+    $user->forceFill(['space_github_token' => str_repeat('a', 30)])->save();
+    $this->withToken($token)
+        ->postJson("/api/v1/space/ops/applications/{$application->uuid}/auto-deploy", ['enabled' => true])
+        ->assertOk()
+        ->assertJsonPath('enabled', true)
+        ->assertJsonPath('provider', 'github')
+        ->assertJsonPath('repository', 'octocat/hello-world')
+        ->assertJsonPath('branch_note', 'Space deploys pushes to main. Pushes to any other branch are ignored.')
+        ->assertJsonPath('webhook.configured', true);
+
+    expect($application->fresh()->settings->is_auto_deploy_enabled)->toBeTrue();
+
+    Http::assertSent(function ($request) use ($application) {
+        return $request->method() === 'POST'
+            && $request->url() === 'https://api.github.com/repos/octocat/hello-world/hooks'
+            && $request['config']['secret'] === $application->fresh()->manual_webhook_secret_github
+            && $request['config']['url'] === config('app.url').'/webhooks/source/github/events/manual';
+    });
+});
+
+it('disables auto deploy without calling GitHub', function () {
+    Http::fake();
+
+    [$response, $user] = spaceOpsRegister('autodeploy-off@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Auto Deploy Off'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+        'git_repository' => 'octocat/hello-world',
+        'git_branch' => 'main',
+    ]);
+    $application->settings()->update(['is_auto_deploy_enabled' => true]);
+
+    $this->withToken($token)
+        ->postJson("/api/v1/space/ops/applications/{$application->uuid}/auto-deploy", ['enabled' => false])
+        ->assertOk()
+        ->assertJsonPath('enabled', false);
+
+    expect($application->fresh()->settings->is_auto_deploy_enabled)->toBeFalse();
+    Http::assertNothingSent();
+});
+
+it('removes the GitHub push webhook when auto deploy is disabled', function () {
+    $deleted = false;
+    Http::fake(function ($request) use (&$deleted) {
+        if ($request->method() === 'GET') {
+            return Http::response([[
+                'id' => 321,
+                'active' => true,
+                'events' => ['push'],
+                'config' => ['url' => config('app.url').'/webhooks/source/github/events/manual'],
+            ]], 200);
+        }
+        $deleted = true;
+
+        return Http::response([], 204);
+    });
+
+    [$response, $user] = spaceOpsRegister('autodeploy-delete@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Auto Deploy Delete'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+        'git_repository' => 'octocat/hello-world',
+        'git_branch' => 'main',
+        'source_type' => GithubApp::class,
+        'source_id' => 0,
+    ]);
+    $application->settings()->update(['is_auto_deploy_enabled' => true]);
+    $user->forceFill(['space_github_token' => str_repeat('b', 30)])->save();
+
+    $this->withToken($token)
+        ->postJson("/api/v1/space/ops/applications/{$application->uuid}/auto-deploy", ['enabled' => false])
+        ->assertOk()
+        ->assertJsonPath('enabled', false);
+
+    expect($deleted)->toBeTrue();
+    Http::assertSent(fn ($request) => $request->method() === 'DELETE'
+        && $request->url() === 'https://api.github.com/repos/octocat/hello-world/hooks/321');
+});
+
+it('refuses to enable auto deploy without a connected GitHub account', function () {
+    [$response, $user] = spaceOpsRegister('autodeploy-no-github@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Auto Deploy No GitHub'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+        'git_repository' => 'octocat/hello-world',
+        'git_branch' => 'main',
+    ]);
+    $application->settings()->update(['is_auto_deploy_enabled' => false]);
+
+    $this->withToken($token)
+        ->postJson("/api/v1/space/ops/applications/{$application->uuid}/auto-deploy", ['enabled' => true])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Connect GitHub in Settings so Space can create the push webhook for this repository.');
+
+    expect($application->fresh()->settings->is_auto_deploy_enabled)->toBeFalse();
 });
 
 it('recovers the latest previous release in one request', function () {

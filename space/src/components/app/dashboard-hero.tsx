@@ -72,9 +72,7 @@ export function DashboardHero({
       className="relative mb-4 overflow-hidden rounded-2xl border border-border bg-card p-4 backdrop-blur-xl sm:mb-5 sm:rounded-3xl sm:p-6"
     >
       <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -left-24 -top-32 size-[420px] rounded-full bg-[radial-gradient(circle,rgba(161,161,170,0.22),transparent_65%)] blur-3xl" />
-        <div className="absolute -bottom-40 right-0 size-[380px] rounded-full bg-[radial-gradient(circle,rgba(161,161,170,0.14),transparent_65%)] blur-3xl" />
-        <div className="cosmic-grid absolute inset-0 opacity-30 [mask-image:radial-gradient(ellipse_at_20%_0%,#000_10%,transparent_70%)]" />
+        <div className="cosmic-grid absolute inset-0 opacity-25 [mask-image:linear-gradient(to_bottom,#000_0%,transparent_80%)]" />
       </div>
 
       <div className="relative grid gap-4 sm:gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
@@ -101,7 +99,7 @@ export function DashboardHero({
           </p>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <Button asChild size="sm" className="shine">
+            <Button asChild size="sm">
               <Link href="/deploy">
                 <Plus className="size-3.5" />
                 New deploy

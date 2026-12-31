@@ -215,7 +215,7 @@ export function TeamManagement({
             const isOwner = memberRole === "owner";
             return (
               <div key={String(member.id)} className="flex flex-wrap items-center gap-3 py-3.5 first:pt-1">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-700 to-zinc-400 text-[12px] font-bold text-white">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-[12px] font-bold text-white">
                   {initials(member.name || member.email)}
                 </span>
                 <div className="min-w-0 flex-1">

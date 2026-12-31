@@ -127,6 +127,10 @@ class SpaceSocialController extends Controller
             }
             $profile['email'] = $email;
             $user = $this->resolveUser('github', $profile);
+            $user->forceFill([
+                'space_github_token' => $token,
+                'space_github_username' => $profile['login'] ?? null,
+            ])->save();
 
             return $this->redirectWithCode('github', $user);
         } catch (RuntimeException $exception) {

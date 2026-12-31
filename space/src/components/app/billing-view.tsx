@@ -148,7 +148,7 @@ export function BillingView({ data, error }: Props) {
                 <ul className="mt-6 flex-1 space-y-3">
                   {plan.features.map((feature) => (
                     <li key={feature} className="flex items-start gap-2.5 text-[13.5px]">
-                      <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-cosmic text-white">
+                      <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-cosmic">
                         <Check className="size-2.5" />
                       </span>
                       <span className="text-foreground/85">{feature}</span>

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Eye, EyeOff, Loader2, Rocket, ShieldCheck, Timer } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, Loader2, Rocket, ShieldCheck, Terminal } from "lucide-react";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { SocialButtons } from "@/components/auth/social-buttons";
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,9 @@ type Props = {
 };
 
 const bullets = [
-  { icon: Rocket, title: "Free to start", text: "2 apps and 2 projects." },
-  { icon: ShieldCheck, title: "No setup", text: "No servers or config files." },
-  { icon: Timer, title: "Live in seconds", text: "Push and deploy right away." },
+  { icon: Rocket, title: "Free plan", text: "2 apps and 2 projects." },
+  { icon: ShieldCheck, title: "Git deploys", text: "Connect a repository." },
+  { icon: Terminal, title: "Logs", text: "Build and runtime output." },
 ];
 
 function strengthOf(password: string) {
@@ -89,20 +89,18 @@ export function RegisterView({ social, initialError }: Props) {
 
   return (
     <AuthFrame
-      eyebrow="Free plan included"
+      eyebrow="Free plan"
       headline={
-        <>
-          Your first deploy is <span className="text-gradient-brand">seconds away.</span>
-        </>
+        <>Create a Space account.</>
       }
-      description="Create an account and ship your first app without adding a server, writing a config file, or touching a terminal. Everything is ready when you sign up."
+      description="The free plan includes 2 apps and 2 projects. Connect a repository when you are ready to deploy."
       bullets={bullets}
       footerNote="Space Cloud · Free plan included. Upgrade whenever you need more."
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Create account</p>
-          <h2 className="mt-1.5 text-[24px] font-semibold tracking-[-0.03em]">Start building</h2>
+          <h2 className="mt-1.5 text-[24px] font-semibold tracking-[-0.03em]">Create your account</h2>
           <p className="mt-1 text-[12.5px] text-muted-foreground">Free plan, no card required.</p>
         </div>
         <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface-1 text-foreground">
