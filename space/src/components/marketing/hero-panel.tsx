@@ -8,8 +8,8 @@ import {
 } from "lucide-react";
 
 const steps = [
-  { label: "Clone repository", meta: "1.2s" },
-  { label: "Build image", meta: "18.4s" },
+  { label: "Clone repository", meta: "done" },
+  { label: "Build image", meta: "done" },
   { label: "Health check", meta: "ok" },
   { label: "Route traffic", meta: "live" },
 ];

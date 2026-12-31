@@ -27,7 +27,6 @@ export function TerminalDemo() {
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [visible, setVisible] = React.useState(0);
   const [progress, setProgress] = React.useState(0);
-  const [elapsed, setElapsed] = React.useState(0);
   const [copied, setCopied] = React.useState(false);
   const timers = React.useRef<number[]>([]);
 
@@ -41,7 +40,6 @@ export function TerminalDemo() {
     setPhase("running");
     setVisible(0);
     setProgress(0);
-    setElapsed(0);
     setCopied(false);
 
     LINES.forEach((line, index) => {
@@ -60,7 +58,6 @@ export function TerminalDemo() {
     const tick = () => {
       const ratio = Math.min(1, (performance.now() - started) / TOTAL);
       setProgress(ratio);
-      setElapsed(Math.round((ratio * TOTAL) / 1000 * 10) / 10);
       if (ratio < 1) {
         timers.current.push(window.setTimeout(tick, 60));
       }
@@ -145,7 +142,7 @@ export function TerminalDemo() {
                 <span className="inline-flex size-4 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300">
                   <Check className="size-3" />
                 </span>
-                Sample deploy finished in {elapsed.toFixed(1)}s
+                Sample deploy finished
                 <button
                   type="button"
                   onClick={copyUrl}

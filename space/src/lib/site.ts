@@ -6,7 +6,7 @@ export const SITE_URL = (
 ).replace(/\/+$/, "");
 
 export const SITE_NAME = "Space";
-export const SITE_TAGLINE = "Deploy apps and databases on infrastructure you control";
+export const SITE_TAGLINE = "Deploy apps and databases from Git";
 export const SITE_DESCRIPTION =
   "Connect a Git repository and Space builds it, starts it, and gives you a live URL, logs, domains, and HTTPS. Databases and services share the same workspace.";
 
