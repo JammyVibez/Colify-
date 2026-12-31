@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity,
   Boxes,
@@ -286,6 +286,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
   const live = useLiveRefresh(30_000);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
@@ -498,7 +499,14 @@ export function AppShell({
 
           {/* Content */}
           <main className="relative mx-auto w-full max-w-[1440px] break-words px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
-            {children}
+            <motion.div
+              key={pathname}
+              initial={reduceMotion ? false : { opacity: 0, y: 7 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {children}
+            </motion.div>
           </main>
 
           <footer className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 pb-8 text-[11.5px] text-muted-foreground/70 sm:px-6 lg:px-8">

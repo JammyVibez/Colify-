@@ -130,6 +130,10 @@ final class SpaceDeployer
             'is_auto_deploy_enabled' => true,
             'is_force_https_enabled' => true,
             'is_preview_deployments_enabled' => false,
+            // Keep the fast path explicit instead of relying on model defaults:
+            // one-commit clones and BuildKit layer reuse make every later push cheaper.
+            'is_git_shallow_clone_enabled' => true,
+            'disable_build_cache' => false,
         ]);
 
         if (filled($token)) {

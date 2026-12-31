@@ -134,6 +134,7 @@ export type DashboardData = {
   servers: Server[];
   projects: Project[];
   deployments: DeploymentRecord[];
+  activity: DeployActivityPoint[];
   team: Team | null;
 };
 

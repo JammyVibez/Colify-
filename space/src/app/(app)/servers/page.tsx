@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowUpRight, Globe2, Server as ServerIcon } from "lucide-react";
+import { ArrowUpRight, CircleCheckBig, CircleX, Globe2, Server as ServerIcon } from "lucide-react";
+import { SummaryStrip } from "@/components/app/summary-strip";
 import { getServers } from "@/lib/data";
 import { getSession } from "@/lib/session";
 import { ErrorNotice } from "@/components/app/error-notice";
@@ -39,6 +40,15 @@ export default async function ServersPage() {
             )}
           </div>
         }
+      />
+
+      <SummaryStrip
+        items={[
+          { label: "Servers", value: servers.length, detail: "managed hosts", icon: ServerIcon },
+          { label: "Online", value: online, detail: "reachable now", icon: CircleCheckBig, tone: online === servers.length ? "success" : "default" },
+          { label: "Offline", value: Math.max(0, servers.length - online), detail: "need a check", icon: CircleX, tone: servers.length - online > 0 ? "danger" : "default" },
+          { label: "Edge", value: "TLS", detail: "proxy managed", icon: Globe2 },
+        ]}
       />
 
       {servers.length === 0 ? (

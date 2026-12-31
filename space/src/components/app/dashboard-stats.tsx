@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, Database, Rocket, Server } from "lucide-react";
+import { Boxes, Database, Layers, Server } from "lucide-react";
 import { StatCard } from "./stat-card";
 import { StatusDot } from "./status-badge";
 
@@ -9,17 +9,19 @@ export function DashboardStats({
   appsRunning,
   databases,
   databasesRunning,
+  services,
+  servicesRunning,
   servers,
   serversOnline,
-  deploys,
 }: {
   apps: number;
   appsRunning: number;
   databases: number;
   databasesRunning: number;
+  services: number;
+  servicesRunning: number;
   servers: number;
   serversOnline: number;
-  deploys: number;
 }) {
   return (
     <>
@@ -52,11 +54,25 @@ export function DashboardStats({
         }
       />
       <StatCard
+        label="Services"
+        value={services}
+        icon={Layers}
+        accent="emerald"
+        delay={0.12}
+        meter={services > 0 ? servicesRunning / services : 0}
+        hint={
+          <span className="inline-flex items-center gap-1.5">
+            <StatusDot tone={servicesRunning === services ? "success" : "warning"} />
+            {servicesRunning} running now
+          </span>
+        }
+      />
+      <StatCard
         label="Servers"
         value={servers}
         icon={Server}
-        accent="emerald"
-        delay={0.12}
+        accent="amber"
+        delay={0.18}
         meter={servers > 0 ? serversOnline / servers : 0}
         hint={
           <span className="inline-flex items-center gap-1.5">
@@ -64,14 +80,6 @@ export function DashboardStats({
             {serversOnline} of {servers} reachable
           </span>
         }
-      />
-      <StatCard
-        label="Deploys · 24d"
-        value={deploys}
-        icon={Rocket}
-        accent="amber"
-        delay={0.18}
-        hint={<span>Last 24 days</span>}
       />
     </>
   );

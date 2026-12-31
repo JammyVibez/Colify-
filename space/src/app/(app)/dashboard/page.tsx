@@ -4,22 +4,25 @@ import {
   ArrowRight,
   Boxes,
   CheckCircle2,
+  Clock3,
   Database,
   FolderKanban,
   GitBranch,
+  Layers,
   Rocket,
   Server,
   TriangleAlert,
   UploadCloud,
 } from "lucide-react";
 import { getDashboardData, activityFromDeployments } from "@/lib/data";
-import { resourceState } from "@/lib/status";
+import { deploymentKind, resourceState } from "@/lib/status";
 import { formatDuration, formatRelativeTime, hostnameFromUrl } from "@/lib/utils";
 import { DashboardHero } from "@/components/app/dashboard-hero";
 import { LiveOpsStrip } from "@/components/app/live-ops-strip";
 import { QuickDeploy } from "@/components/app/quick-deploy";
 import { OnboardingChecklist } from "@/components/app/onboarding-checklist";
 import { DashboardStats } from "@/components/app/dashboard-stats";
+import { DeploymentQuality } from "@/components/app/deployment-quality";
 import { DeploymentsChart } from "@/components/app/deployments-chart";
 import { DeployStatusBadge, ResourceStatusBadge, StatusDot } from "@/components/app/status-badge";
 import { ResourceIcon } from "@/components/app/resource-icon";
@@ -38,33 +41,42 @@ const activityIcons = {
   alert: TriangleAlert,
 } as const;
 
+const ACTIVE_DEPLOYMENTS = new Set(["in_progress", "queued", "running"]);
+
 export default async function DashboardPage() {
   const data = await getDashboardData();
-  const chart = activityFromDeployments(data.deployments);
+  const chart = data.activity.length > 0 ? data.activity : activityFromDeployments(data.deployments);
 
-  const appsRunning = data.applications.filter((a) => resourceState(a.status) === "running").length;
-  const dbsRunning = data.databases.filter((d) => resourceState(d.status) === "running").length;
-  const serversOnline = data.servers.filter((s) => s.is_reachable !== false && resourceState(s.status) !== "stopped").length;
-  const deploys24 = chart.reduce((sum, d) => sum + d.deploys, 0);
+  const appsRunning = data.applications.filter((app) => resourceState(app.status) === "running").length;
+  const dbsRunning = data.databases.filter((db) => resourceState(db.status) === "running").length;
+  const servicesRunning = data.services.filter((service) => resourceState(service.status) === "running").length;
+  const serversOnline = data.servers.filter((server) => server.is_reachable !== false && resourceState(server.status) !== "stopped").length;
+  const deploys24 = chart.reduce((sum, day) => sum + day.deploys, 0);
+  const failed24 = chart.reduce((sum, day) => sum + day.failed, 0);
+  const successRate = deploys24 > 0 ? Math.round(((deploys24 - failed24) / deploys24) * 100) : null;
   const recent = data.deployments.slice(0, 6);
+  const activeDeployment = data.deployments.find((deployment) => ACTIVE_DEPLOYMENTS.has(String(deployment.status))) ?? null;
+  const latestDeployment = data.deployments[0] ?? null;
 
-  const activity = data.deployments.slice(0, 5).map((d) => ({
-    id: d.uuid,
-    kind: d.status === "failed" ? ("alert" as const) : ("deploy" as const),
-    text: `${d.application_name || "Application"} ${
-      d.status === "finished"
+  const activity = data.deployments.slice(0, 5).map((deployment) => ({
+    id: deployment.uuid,
+    kind: deployment.status === "failed" ? ("alert" as const) : ("deploy" as const),
+    text: `${deployment.application_name || "Application"} ${
+      deployment.status === "finished"
         ? "deployed to production"
-        : d.status === "failed"
+        : deployment.status === "failed"
           ? "failed to deploy"
-          : d.status === "in_progress"
+          : deployment.status === "in_progress"
             ? "is deploying"
             : "queued"
     }`,
-    detail: d.commit
-      ? `${String(d.commit).slice(0, 7)}${d.duration_seconds ? ` · ${d.duration_seconds}s` : ""}`
+    detail: deployment.commit
+      ? `${String(deployment.commit).slice(0, 7)}${deployment.duration_seconds ? ` · ${deployment.duration_seconds}s` : ""}`
       : "just now",
-    at: d.created_at,
+    at: deployment.created_at,
   }));
+
+  const queue = data.deployments.filter((deployment) => deploymentKind(deployment.status) === "queued").length;
 
   return (
     <div>
@@ -74,9 +86,14 @@ export default async function DashboardPage() {
         appsRunning={appsRunning}
         databases={data.databases.length}
         databasesRunning={dbsRunning}
+        services={data.services.length}
+        servicesRunning={servicesRunning}
         servers={data.servers.length}
         serversOnline={serversOnline}
+        activeDeployment={activeDeployment}
+        latestDeployment={latestDeployment}
         deploys24={deploys24}
+        successRate={successRate}
       />
 
       <LiveOpsStrip />
@@ -91,7 +108,7 @@ export default async function DashboardPage() {
             project: data.projects.length > 0,
             deploy: data.applications.length > 0,
             database: data.databases.length > 0,
-            team: false,
+            team: Boolean(data.team),
           }}
         />
       ) : null}
@@ -102,68 +119,32 @@ export default async function DashboardPage() {
           appsRunning={appsRunning}
           databases={data.databases.length}
           databasesRunning={dbsRunning}
+          services={data.services.length}
+          servicesRunning={servicesRunning}
           servers={data.servers.length}
           serversOnline={serversOnline}
-          deploys={deploys24}
         />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+        <Card>
           <CardContent className="p-4 sm:p-5">
             <DeploymentsChart data={chart} />
           </CardContent>
         </Card>
 
-        <Card className="flex flex-col">
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="flex items-center gap-2">
-              <Activity className="size-4 text-foreground" />
-              Activity
-            </CardTitle>
-            <Badge variant="outline" className="font-mono text-[10px]">
-              recent
-            </Badge>
-          </CardHeader>
-          <CardContent className="flex-1 p-4 pt-1 sm:p-5 sm:pt-1">
-            {activity.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">No recent activity.</p>
-            ) : (
-              <ol className="relative space-y-4 before:absolute before:left-[15px] before:top-2 before:h-[calc(100%-16px)] before:w-px before:bg-border">
-                {activity.map((item) => {
-                  const Icon = activityIcons[item.kind as keyof typeof activityIcons] ?? Activity;
-                  return (
-                    <li key={item.id} className="relative flex gap-3">
-                      <span
-                        className={`relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border ${
-                          item.kind === "alert"
-                            ? "border-foreground/40 bg-foreground/10 text-foreground"
-                            : "border-border bg-card-solid text-foreground"
-                        }`}
-                      >
-                        <Icon className="size-3.5" />
-                      </span>
-                      <div className="min-w-0 pt-0.5">
-                        <p className="text-[13px] font-medium leading-snug text-foreground/90">
-                          {item.text}
-                        </p>
-                        <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground">
-                          {item.detail} · {formatRelativeTime(item.at)}
-                        </p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
+        <DeploymentQuality deployments={data.deployments} />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+        <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle>Recent deployments</CardTitle>
+            <div>
+              <CardTitle>Recent deployments</CardTitle>
+              <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                {queue > 0 ? `${queue} queued · builds start automatically` : "Newest builds across the workspace"}
+              </p>
+            </div>
             <Button asChild variant="ghost" size="xs">
               <Link href="/deployments">
                 View all
@@ -182,34 +163,34 @@ export default async function DashboardPage() {
               />
             ) : (
               <div className="divide-y divide-border/60">
-                {recent.map((dep) => (
-                  <div key={dep.uuid} className="flex items-center gap-3 py-3 first:pt-1">
+                {recent.map((deployment) => (
+                  <div key={deployment.uuid} className="group flex items-center gap-3 py-3 first:pt-1">
                     <ResourceIcon type="application" size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
-                          href={dep.application_uuid ? `/applications/${dep.application_uuid}` : "/applications"}
+                          href={deployment.application_uuid ? `/applications/${deployment.application_uuid}` : "/applications"}
                           className="truncate text-[13.5px] font-medium hover:underline"
                         >
-                          {dep.application_name || "Application"}
+                          {deployment.application_name || "Application"}
                         </Link>
-                        {dep.commit && (
+                        {deployment.commit && (
                           <span className="rounded-md border border-border bg-surface-1 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                            {String(dep.commit).slice(0, 7)}
+                            {String(deployment.commit).slice(0, 7)}
                           </span>
                         )}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {dep.commit_message || `${formatRelativeTime(dep.created_at)} · ${dep.application_name || "deploy"}`}
+                        {deployment.commit_message || `${formatRelativeTime(deployment.created_at)} · ${deployment.application_name || "deploy"}`}
                       </p>
                     </div>
                     <div className="hidden text-right text-[11px] text-muted-foreground sm:block">
-                      <p>{formatRelativeTime(dep.created_at)}</p>
+                      <p>{formatRelativeTime(deployment.created_at)}</p>
                       <p className="font-mono">
-                        {dep.duration_seconds ? `${dep.duration_seconds}s` : formatDuration(dep.created_at, dep.finished_at)}
+                        {deployment.duration_seconds ? `${deployment.duration_seconds}s` : formatDuration(deployment.created_at, deployment.finished_at)}
                       </p>
                     </div>
-                    <DeployStatusBadge status={dep.status} />
+                    <DeployStatusBadge status={deployment.status} />
                   </div>
                 ))}
               </div>
@@ -217,51 +198,53 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="flex flex-col">
           <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle>Server health</CardTitle>
-            <Button asChild variant="ghost" size="xs">
-              <Link href="/servers">
-                Manage
-                <ArrowRight className="size-3" />
-              </Link>
-            </Button>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="size-4 text-foreground" />
+              Activity
+            </CardTitle>
+            <Badge variant="outline" className="font-mono text-[10px]">
+              recent
+            </Badge>
           </CardHeader>
-          <CardContent className="space-y-2.5 p-4 pt-1 sm:p-5 sm:pt-1">
-            {data.servers.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No servers connected.</p>
+          <CardContent className="flex-1 p-4 pt-1 sm:p-5 sm:pt-1">
+            {activity.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center py-8 text-center">
+                <Clock3 className="size-4 text-muted-foreground" />
+                <p className="mt-2 text-sm text-muted-foreground">No recent activity.</p>
+              </div>
             ) : (
-              data.servers.map((server) => {
-                const online = server.is_reachable !== false && resourceState(server.status) !== "stopped";
-                return (
-                  <Link
-                    key={server.uuid}
-                    href={`/servers/${server.uuid}`}
-                    className="flex items-center gap-3 rounded-xl border border-border bg-surface-1 px-3.5 py-3 transition-colors hover:bg-surface-2"
-                  >
-                    <span className="flex size-9 items-center justify-center rounded-xl border border-border bg-surface-2 text-foreground">
-                      <Server className="size-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium">{server.name}</p>
-                      <p className="truncate font-mono text-[10.5px] text-muted-foreground">
-                        {server.ip || "no address"} · {online ? "online" : "unreachable"}
-                      </p>
-                    </div>
-                    <StatusDot tone={online ? "success" : "warning"} pulse={online} />
-                  </Link>
-                );
-              })
+              <ol className="relative space-y-4 before:absolute before:left-[15px] before:top-2 before:h-[calc(100%-16px)] before:w-px before:bg-border">
+                {activity.map((item) => {
+                  const Icon = activityIcons[item.kind as keyof typeof activityIcons] ?? Activity;
+                  return (
+                    <li key={item.id} className="relative flex gap-3">
+                      <span
+                        className={`relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border ${
+                          item.kind === "alert"
+                            ? "border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                            : "border-border bg-card-solid text-foreground"
+                        }`}
+                      >
+                        <Icon className="size-3.5" />
+                      </span>
+                      <div className="min-w-0 pt-0.5">
+                        <p className="text-[13px] font-medium leading-snug text-foreground/90">{item.text}</p>
+                        <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground">
+                          {item.detail} · {formatRelativeTime(item.at)}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
             )}
-            <div className="flex items-center gap-2 rounded-xl border border-foreground bg-foreground/[0.06] px-3.5 py-2.5 text-[12px] text-foreground dark:text-foreground">
-              <CheckCircle2 className="size-3.5" />
-              {serversOnline} online · SSL/TLS and routing managed by Space
-            </div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
+      <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <CardTitle className="flex items-center gap-2">
@@ -285,12 +268,12 @@ export default async function DashboardPage() {
                 actionLabel="New deploy"
               />
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {data.applications.slice(0, 6).map((app) => (
+              <div className="space-y-2">
+                {data.applications.slice(0, 5).map((app) => (
                   <Link
                     key={app.uuid}
                     href={`/applications/${app.uuid}`}
-                    className="group flex items-center gap-3 rounded-xl border border-border bg-surface-1 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-2 active:scale-[0.995]"
+                    className="group flex items-center gap-3 rounded-xl border border-border bg-surface-1 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:bg-surface-2 active:scale-[0.995]"
                   >
                     <ResourceIcon type="application" />
                     <div className="min-w-0 flex-1">
@@ -304,6 +287,52 @@ export default async function DashboardPage() {
                 ))}
               </div>
             )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0">
+            <CardTitle className="flex items-center gap-2">
+              <Server className="size-4 text-foreground/80" />
+              Servers
+            </CardTitle>
+            <Button asChild variant="ghost" size="xs">
+              <Link href="/servers">
+                Manage
+                <ArrowRight className="size-3" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-2.5 p-4 pt-1 sm:p-5 sm:pt-1">
+            {data.servers.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">No servers connected.</p>
+            ) : (
+              data.servers.slice(0, 4).map((server) => {
+                const online = server.is_reachable !== false && resourceState(server.status) !== "stopped";
+                return (
+                  <Link
+                    key={server.uuid}
+                    href={`/servers/${server.uuid}`}
+                    className="flex items-center gap-3 rounded-xl border border-border bg-surface-1 px-3.5 py-3 transition-colors hover:bg-surface-2"
+                  >
+                    <span className="flex size-9 items-center justify-center rounded-xl border border-border bg-surface-2 text-foreground">
+                      <Server className="size-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium">{server.name}</p>
+                      <p className="truncate font-mono text-[10.5px] text-muted-foreground">
+                        {server.ip || "managed address"} · {online ? "online" : "unreachable"}
+                      </p>
+                    </div>
+                    <StatusDot tone={online ? "success" : "warning"} pulse={online} />
+                  </Link>
+                );
+              })
+            )}
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3.5 py-2.5 text-[11.5px] text-foreground">
+              <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-300" />
+              {serversOnline} online · SSL/TLS and routing managed by Space
+            </div>
           </CardContent>
         </Card>
 
@@ -325,7 +354,7 @@ export default async function DashboardPage() {
               <Link
                 key={project.uuid}
                 href={`/projects/${project.uuid}`}
-                className="block rounded-xl border border-border bg-surface-1 px-3.5 py-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-surface-2 active:scale-[0.995]"
+                className="block rounded-xl border border-border bg-surface-1 px-3.5 py-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:bg-surface-2 active:scale-[0.995]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-[13px] font-medium">{project.name}</p>
@@ -335,19 +364,31 @@ export default async function DashboardPage() {
                   {project.description || "No description"}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {(project.environments ?? []).slice(0, 3).map((env) => (
+                  {(project.environments ?? []).slice(0, 3).map((environment) => (
                     <span
-                      key={env.uuid || env.name}
+                      key={environment.uuid || environment.name}
                       className="rounded-md border border-border bg-background/40 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground"
                     >
-                      {env.name}
+                      {environment.name}
                     </span>
                   ))}
                 </div>
               </Link>
             ))}
             {data.projects.length === 0 && (
-              <p className="py-6 text-center text-sm text-muted-foreground">No projects yet.</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">No projects yet.</p>
+            )}
+            {data.services.length > 0 && (
+              <Link
+                href="/services"
+                className="flex items-center justify-between rounded-xl border border-dashed border-border px-3.5 py-2.5 text-[11.5px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Layers className="size-3" />
+                  {data.services.length} service{data.services.length === 1 ? "" : "s"} in this workspace
+                </span>
+                <ArrowRight className="size-3" />
+              </Link>
             )}
           </CardContent>
         </Card>

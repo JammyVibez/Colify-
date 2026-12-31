@@ -2,6 +2,7 @@
 
 use App\Actions\Application\GetRollbackImages;
 use App\Models\Application;
+use App\Models\ApplicationDeploymentQueue;
 use App\Models\ApplicationPreview;
 use App\Models\EnvironmentVariable;
 use App\Models\GithubApp;
@@ -603,4 +604,74 @@ it('includes services in the live snapshot without selecting a virtual status co
         ->assertOk()
         ->assertJsonCount(1, 'services')
         ->assertJsonPath('services.0.name', 'live-service');
+});
+
+it('returns the dashboard overview and recent deployments in one request each', function () {
+    [$response, $user] = spaceOpsRegister('overview@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Overview Project'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'name' => 'overview-app',
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+        'status' => 'running:healthy',
+    ]);
+
+    ApplicationDeploymentQueue::query()->create([
+        'application_id' => (string) $application->id,
+        'deployment_uuid' => 'deploy-overview-1',
+        'application_name' => $application->name,
+        'server_id' => 0,
+        'status' => 'finished',
+        'commit' => 'abcdef123456',
+        'commit_message' => 'Ship the overview',
+        'finished_at' => now(),
+    ]);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/space/ops/overview')
+        ->assertOk()
+        ->assertJsonPath('team.name', $project->team->name)
+        ->assertJsonCount(1, 'applications')
+        ->assertJsonPath('applications.0.name', 'overview-app')
+        ->assertJsonCount(1, 'projects')
+        ->assertJsonPath('projects.0.environments.0.name', 'production')
+        ->assertJsonCount(24, 'activity')
+        ->assertJsonPath('activity.23.deploys', 1)
+        ->assertJsonCount(1, 'deployments')
+        ->assertJsonPath('deployments.0.application_name', 'overview-app');
+
+    $this->withToken($token)
+        ->getJson('/api/v1/space/ops/deployments?limit=10')
+        ->assertOk()
+        ->assertJsonCount(1, 'deployments')
+        ->assertJsonPath('deployments.0.application_uuid', $application->uuid);
+});
+
+it('does not return dashboard resources from another team', function () {
+    [$response, $user] = spaceOpsRegister('overview-other@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Own Project'])->assertCreated();
+
+    $otherTeam = Team::query()->create(['name' => 'Other Team', 'personal_team' => true, 'show_boarding' => false]);
+    $otherProject = Project::query()->create([
+        'name' => 'Other Project',
+        'team_id' => $otherTeam->id,
+        'space_owner_id' => $user->id,
+    ]);
+    Application::factory()->create([
+        'name' => 'other-app',
+        'environment_id' => $otherProject->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+    ]);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/space/ops/overview')
+        ->assertOk()
+        ->assertJsonCount(1, 'projects')
+        ->assertJsonPath('projects.0.name', 'Own Project')
+        ->assertJsonCount(0, 'applications');
 });

@@ -57,6 +57,7 @@ class ProjectController extends Controller
             ->when((int) $teamId === 0 && ! $request->user()->canAccessSystemResources(), function ($query) use ($request) {
                 $query->where('space_owner_id', $request->user()->id);
             })
+            ->with(['environments:id,uuid,name,project_id'])
             ->select('id', 'name', 'description', 'uuid')
             ->get();
 

@@ -1,7 +1,8 @@
-import { Database } from "lucide-react";
+import { CircleCheckBig, CircleX, Database, Layers } from "lucide-react";
+import { SummaryStrip } from "@/components/app/summary-strip";
 import { getDatabases, getProjects, getServers } from "@/lib/data";
 import { ErrorNotice } from "@/components/app/error-notice";
-import { resourceKindLabel } from "@/lib/status";
+import { resourceKindLabel, resourceState } from "@/lib/status";
 import { formatRelativeTime } from "@/lib/utils";
 import { PageHeader } from "@/components/app/page-header";
 import { ResourceIcon } from "@/components/app/resource-icon";
@@ -19,6 +20,8 @@ export default async function DatabasesPage() {
     getProjects(),
     getServers(),
   ]);
+  const running = databases.filter((database) => resourceState(database.status) === "running").length;
+  const types = new Set(databases.map((database) => database.type ?? database.database_type ?? "database")).size;
 
   return (
     <div>
@@ -35,6 +38,15 @@ export default async function DatabasesPage() {
             <DatabaseCreateDialog projects={projectsRes.data} servers={serversRes.data} />
           </>
         }
+      />
+
+      <SummaryStrip
+        items={[
+          { label: "Databases", value: databases.length, detail: "managed instances", icon: Database },
+          { label: "Running", value: running, detail: "accepting connections", icon: CircleCheckBig, tone: "success" },
+          { label: "Stopped", value: Math.max(0, databases.length - running), detail: "offline now", icon: CircleX, tone: databases.length - running > 0 ? "warning" : "default" },
+          { label: "Engines", value: types, detail: "database types", icon: Layers },
+        ]}
       />
 
       {databases.length === 0 ? (

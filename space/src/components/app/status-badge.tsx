@@ -10,10 +10,10 @@ export function DeployStatusBadge({ status }: { status?: string | null }) {
       <span
         className={cn(
           "size-1.5 rounded-full",
-          kind === "success" && "bg-foreground",
-          kind === "failed" && "bg-foreground",
-          kind === "running" && "animate-pulse bg-zinc-400",
-          kind === "queued" && "bg-foreground",
+          kind === "success" && "bg-emerald-500",
+          kind === "failed" && "bg-rose-500",
+          kind === "running" && "animate-pulse bg-sky-500",
+          kind === "queued" && "bg-amber-500",
           kind === "cancelled" && "bg-muted-foreground",
           kind === "unknown" && "bg-muted-foreground",
         )}
@@ -35,9 +35,9 @@ export function ResourceStatusBadge({ status }: { status?: string | null }) {
       <span
         className={cn(
           "size-1.5 rounded-full",
-          state === "running" && "bg-foreground",
-          state === "deploying" && "animate-pulse bg-zinc-400",
-          state === "stopped" && "bg-foreground",
+          state === "running" && "bg-emerald-500",
+          state === "deploying" && "animate-pulse bg-sky-500",
+          state === "stopped" && "bg-rose-500",
           state === "unknown" && "bg-muted-foreground",
         )}
       />
@@ -57,13 +57,13 @@ export function StatusDot({
 }) {
   const color =
     tone === "success"
-      ? "bg-foreground"
+      ? "bg-emerald-500"
       : tone === "danger"
-        ? "bg-foreground"
+        ? "bg-rose-500"
         : tone === "warning"
-          ? "bg-foreground"
+          ? "bg-amber-500"
           : tone === "primary"
-            ? "bg-zinc-400"
+            ? "bg-sky-500"
             : "bg-muted-foreground/50";
   return (
     <span className={cn("relative flex size-2 shrink-0", className)}>

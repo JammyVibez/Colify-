@@ -70,52 +70,46 @@ function extractDeployments(
     .map((item) => normalizeDeployment(item as Record<string, unknown>, appName, appUuid));
 }
 
+type DashboardOverviewResponse = {
+  team?: Team | null;
+  projects?: Project[];
+  applications?: Application[];
+  databases?: Database[];
+  services?: Service[];
+  servers?: Server[];
+  deployments?: unknown;
+  activity?: DeployActivityPoint[];
+  generated_at?: string;
+};
+
 export async function getDashboardData(): Promise<LoadResult<DashboardData>> {
-  const [apps, dbs, srvs, projects, team, active] = await Promise.all([
-    apiGet<Application[]>("/applications"),
-    apiGet<Database[]>("/databases"),
-    apiGet<Server[]>("/servers"),
-    apiGet<Project[]>("/projects"),
-    apiGet<Team>("/team"),
-    apiGet<unknown>("/deployments"),
-  ]);
-
-  const error = [apps, dbs, srvs, projects, team, active].find((r) => !r.ok)?.error ?? null;
-  const applications = asArray<Application>(apps.data);
-
-  const history: DeploymentRecord[] = [];
-  if (applications.length > 0) {
-    const appsWithHistory = await Promise.all(
-      applications.slice(0, 8).map(async (app) => {
-        const res = await apiGet<unknown>(
-          `/deployments/applications/${encodeURIComponent(app.uuid)}?take=10`,
-        );
-        return extractDeployments(res.data, app.name, app.uuid);
-      }),
-    );
-    for (const list of appsWithHistory) history.push(...list);
+  const res = await apiGet<DashboardOverviewResponse>("/space/ops/overview");
+  if (!res.ok || !res.data) {
+    return {
+      applications: [],
+      databases: [],
+      services: [],
+      servers: [],
+      projects: [],
+      deployments: [],
+      activity: [],
+      team: null,
+      ok: false,
+      error: res.error ?? "The dashboard could not be loaded.",
+    };
   }
 
-  const activeList = extractDeployments(active.data);
-  const seen = new Set<string>();
-  const deployments = [...activeList, ...history]
-    .filter((d) => {
-      if (!d.uuid || seen.has(d.uuid)) return false;
-      seen.add(d.uuid);
-      return true;
-    })
-    .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-
   return {
-    applications,
-    databases: asArray<Database>(dbs.data),
-    services: [],
-    servers: asArray<Server>(srvs.data),
-    projects: asArray<Project>(projects.data),
-    deployments,
-    team: team.data,
-    ok: !error,
-    error,
+    applications: asArray<Application>(res.data.applications),
+    databases: asArray<Database>(res.data.databases),
+    services: asArray<Service>(res.data.services),
+    servers: asArray<Server>(res.data.servers),
+    projects: asArray<Project>(res.data.projects),
+    deployments: extractDeployments(res.data.deployments),
+    activity: asArray<DeployActivityPoint>(res.data.activity),
+    team: res.data.team ?? null,
+    ok: true,
+    error: null,
   };
 }
 
@@ -293,16 +287,7 @@ export async function getServerDetail(uuid: string): Promise<
 
 export async function getProjects(): Promise<LoadResult<{ data: Project[] }>> {
   const res = await apiGet<Project[]>("/projects");
-  const projects = asArray<Project>(res.data);
-  const withEnvs = await Promise.all(
-    projects.map(async (project) => {
-      const envRes = await apiGet<Environment[]>(
-        `/projects/${encodeURIComponent(project.uuid)}/environments`,
-      );
-      return { ...project, environments: asArray<Environment>(envRes.data) };
-    }),
-  );
-  return { data: withEnvs, ok: res.ok, error: res.ok ? null : (res.error ?? null) };
+  return { data: asArray<Project>(res.data), ok: res.ok, error: res.ok ? null : (res.error ?? null) };
 }
 
 export async function getProject(
@@ -338,29 +323,12 @@ export async function getProjectEnvironments(
 }
 
 export async function getDeployments(): Promise<LoadResult<{ data: DeploymentRecord[] }>> {
-  const [activeRes, appsRes] = await Promise.all([
-    apiGet<unknown>("/deployments"),
-    apiGet<Application[]>("/applications"),
-  ]);
-  const apps = asArray<Application>(appsRes.data);
-  const lists = await Promise.all(
-    apps.slice(0, 20).map(async (app) => {
-      const res = await apiGet<unknown>(
-        `/deployments/applications/${encodeURIComponent(app.uuid)}?take=10`,
-      );
-      return extractDeployments(res.data, app.name, app.uuid);
-    }),
-  );
-  const seen = new Set<string>();
-  const merged = [...extractDeployments(activeRes.data), ...lists.flat()]
-    .filter((d) => {
-      if (!d.uuid || seen.has(d.uuid)) return false;
-      seen.add(d.uuid);
-      return true;
-    })
-    .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-  const failed = activeRes.ok || appsRes.ok ? null : (activeRes.error ?? appsRes.error ?? null);
-  return { data: merged, ok: !failed, error: failed };
+  const res = await apiGet<unknown>("/space/ops/deployments?limit=80");
+  return {
+    data: extractDeployments(res.data),
+    ok: res.ok,
+    error: res.ok ? null : (res.error ?? null),
+  };
 }
 
 export const getTeam = cache(async (): Promise<

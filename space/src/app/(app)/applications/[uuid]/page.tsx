@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, GitBranch, Play, RotateCw, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, CircleCheckBig, Clock3, ExternalLink, GitBranch, Globe2, KeyRound, Play, RotateCw, Square, Trash2 } from "lucide-react";
 import { getApplicationDetail } from "@/lib/data";
-import { formatDateTime, hostnameFromUrl } from "@/lib/utils";
+import { formatDateTime, formatDuration, hostnameFromUrl } from "@/lib/utils";
 import { ApiActionButton } from "@/components/app/api-action-button";
 import { DeployButton } from "@/components/app/deploy-button";
 import { ConfirmAction } from "@/components/app/confirm-action";
@@ -14,6 +14,8 @@ import { ResourceStatusBadge } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ErrorNotice } from "@/components/app/error-notice";
+import { SummaryStrip } from "@/components/app/summary-strip";
+import { resourceState } from "@/lib/status";
 
 export const metadata = { title: "Application" };
 
@@ -45,6 +47,13 @@ export default async function ApplicationDetailPage({
 
   const domain = hostnameFromUrl(application.fqdn);
   const appPath = encodeURIComponent(application.uuid);
+  const domains = (application.fqdn ?? "").split(",").filter((value) => value.trim()).length;
+  const latest = deployments[0] ?? null;
+  const lastDuration = latest
+    ? latest.duration_seconds
+      ? `${latest.duration_seconds}s`
+      : formatDuration(latest.created_at, latest.finished_at)
+    : "—";
 
   return (
     <div>
@@ -157,6 +166,15 @@ export default async function ApplicationDetailPage({
           </ConfirmAction>
         </div>
       </div>
+
+      <SummaryStrip
+        items={[
+          { label: "Runtime", value: resourceState(application.status) === "running" ? "Live" : "Idle", detail: application.status || "unknown", icon: CircleCheckBig, tone: resourceState(application.status) === "running" ? "success" : "warning" },
+          { label: "Last build", value: lastDuration, detail: latest?.commit ? String(latest.commit).slice(0, 7) : "no build yet", icon: Clock3 },
+          { label: "Domains", value: domains, detail: domain || "none attached", icon: Globe2 },
+          { label: "Variables", value: new Set(envs.map((env) => env.key)).size, detail: "runtime and build", icon: KeyRound },
+        ]}
+      />
 
       <ApplicationTabs
         application={application}

@@ -10,11 +10,21 @@ use App\Models\ApplicationPreview;
 use App\Models\EnvironmentVariable;
 use App\Models\GithubApp;
 use App\Models\Project;
+use App\Models\Server;
 use App\Models\Service;
 use App\Models\SpaceAlertEvent;
 use App\Models\SpaceAlertRule;
 use App\Models\SpaceBudget;
 use App\Models\SpaceMigrationRun;
+use App\Models\StandaloneClickhouse;
+use App\Models\StandaloneDragonfly;
+use App\Models\StandaloneKeydb;
+use App\Models\StandaloneMariadb;
+use App\Models\StandaloneMongodb;
+use App\Models\StandaloneMysql;
+use App\Models\StandalonePostgresql;
+use App\Models\StandaloneRedis;
+use App\Models\StandaloneSqlite;
 use App\Models\User;
 use App\Support\SpaceCosts;
 use App\Support\SpaceDeployer;
@@ -768,6 +778,258 @@ class SpaceOpsController extends Controller
             'env_imported' => $envImported,
             'run' => $run->fresh(),
         ], 201);
+    }
+
+    /**
+     * One request for the dashboard: the resources, the latest deployments, the 24 day
+     * activity series, and the team, with the same team and project scoping as the
+     * resource endpoints. It replaces the many list calls that each page used to make.
+     */
+    public function overview(Request $request): JsonResponse
+    {
+        $teamId = $this->teamId();
+        $user = $request->user();
+        if ($teamId === null || ! $user) {
+            abort(401);
+        }
+
+        $projects = Project::whereTeamId($teamId)
+            ->when((int) $teamId === 0 && ! $user->canAccessSystemResources(), function ($query) use ($user) {
+                $query->where('space_owner_id', $user->id);
+            })
+            ->with(['environments:id,uuid,name,project_id'])
+            ->select('id', 'uuid', 'name', 'description', 'created_at', 'updated_at')
+            ->get();
+
+        $environmentIds = $projects->flatMap->environments->pluck('id')->all();
+
+        $applications = empty($environmentIds)
+            ? collect()
+            : Application::ownedByCurrentTeamAPI($teamId)
+                ->whereIn('environment_id', $environmentIds)
+                ->select('id', 'uuid', 'name', 'description', 'fqdn', 'git_repository', 'git_branch', 'build_pack', 'status', 'created_at', 'updated_at')
+                ->get();
+
+        $applicationIds = $applications->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $applicationUuids = $applications->pluck('uuid', 'id');
+
+        $databaseModels = [
+            'postgresql' => StandalonePostgresql::class,
+            'mysql' => StandaloneMysql::class,
+            'mariadb' => StandaloneMariadb::class,
+            'mongodb' => StandaloneMongodb::class,
+            'redis' => StandaloneRedis::class,
+            'keydb' => StandaloneKeydb::class,
+            'dragonfly' => StandaloneDragonfly::class,
+            'clickhouse' => StandaloneClickhouse::class,
+            'sqlite' => StandaloneSqlite::class,
+        ];
+        $databases = collect();
+        foreach ($databaseModels as $type => $model) {
+            if (empty($environmentIds)) {
+                break;
+            }
+            $databases = $databases->concat(
+                $model::query()
+                    ->whereIn('environment_id', $environmentIds)
+                    ->select('uuid', 'name', 'description', 'status', 'image', 'created_at', 'updated_at')
+                    ->get()
+                    ->map(fn ($database) => [
+                        'uuid' => $database->uuid,
+                        'name' => $database->name,
+                        'description' => $database->description,
+                        'status' => $database->status,
+                        'type' => $type,
+                        'database_type' => $type,
+                        'image' => $database->image,
+                        'created_at' => optional($database->created_at)?->toIso8601String(),
+                        'updated_at' => optional($database->updated_at)?->toIso8601String(),
+                    ])
+            );
+        }
+
+        $services = empty($environmentIds)
+            ? collect()
+            : Service::query()
+                ->whereIn('environment_id', $environmentIds)
+                ->select('uuid', 'name', 'description', 'status', 'created_at', 'updated_at')
+                ->get()
+                ->map(fn (Service $service) => [
+                    'uuid' => $service->uuid,
+                    'name' => $service->name,
+                    'description' => $service->description,
+                    'status' => $service->status,
+                    'created_at' => optional($service->created_at)?->toIso8601String(),
+                    'updated_at' => optional($service->updated_at)?->toIso8601String(),
+                ]);
+
+        $serverQuery = Server::query()
+            ->where(function ($query) use ($teamId, $user): void {
+                $query->where('team_id', $teamId);
+                if (SpacePlans::isSpaceAccount($user)) {
+                    $query->orWhere('team_id', 0);
+                }
+            })
+            ->with(['settings:id,server_id,is_reachable,is_usable'])
+            ->select('id', 'uuid', 'name', 'description', 'team_id', 'ip', 'user', 'port', 'created_at', 'updated_at');
+
+        $isSpaceAccount = SpacePlans::isSpaceAccount($user);
+        $servers = $serverQuery->get()->map(function (Server $server) use ($isSpaceAccount) {
+            $isPlatform = $isSpaceAccount && (int) $server->team_id === 0;
+            $settings = $server->settings;
+            $reachable = $settings ? (bool) $settings->is_reachable : true;
+
+            return [
+                'uuid' => $server->uuid,
+                'name' => $isPlatform ? 'Space Cloud' : $server->name,
+                'description' => $isPlatform ? 'Managed by Space' : $server->description,
+                'ip' => $isPlatform ? null : $server->ip,
+                'user' => $isPlatform ? null : $server->user,
+                'port' => $isPlatform ? null : $server->port,
+                'is_reachable' => $reachable,
+                'is_usable' => $settings?->is_usable ?? true,
+                'status' => $reachable ? 'running' : 'stopped',
+                'created_at' => optional($server->created_at)?->toIso8601String(),
+                'updated_at' => optional($server->updated_at)?->toIso8601String(),
+            ];
+        });
+
+        $deploymentQuery = ApplicationDeploymentQueue::ownedByTeam($teamId)
+            ->when(! empty($applicationIds), fn ($query) => $query->whereIn('application_id', $applicationIds))
+            ->when(empty($applicationIds), fn ($query) => $query->whereRaw('1 = 0'));
+
+        $deployments = $deploymentQuery
+            ->latest('id')
+            ->limit(30)
+            ->get(['id', 'application_id', 'application_name', 'deployment_uuid', 'status', 'commit', 'commit_message', 'created_at', 'finished_at', 'updated_at'])
+            ->map(fn (ApplicationDeploymentQueue $deployment) => [
+                'uuid' => $deployment->deployment_uuid,
+                'deployment_uuid' => $deployment->deployment_uuid,
+                'application_uuid' => $applicationUuids->get($deployment->application_id),
+                'application_name' => $deployment->application_name,
+                'status' => $deployment->status,
+                'commit' => $deployment->commit,
+                'commit_message' => $deployment->commit_message,
+                'created_at' => optional($deployment->created_at)?->toIso8601String(),
+                'finished_at' => optional($deployment->finished_at)?->toIso8601String(),
+                'updated_at' => optional($deployment->updated_at)?->toIso8601String(),
+            ]);
+
+        $activityRows = ApplicationDeploymentQueue::ownedByTeam($teamId)
+            ->when(! empty($applicationIds), fn ($query) => $query->whereIn('application_id', $applicationIds))
+            ->when(empty($applicationIds), fn ($query) => $query->whereRaw('1 = 0'))
+            ->where('created_at', '>=', now()->subDays(23)->startOfDay())
+            ->get(['created_at', 'status'])
+            ->groupBy(fn (ApplicationDeploymentQueue $deployment) => $deployment->created_at->toDateString());
+
+        $activity = collect(range(23, 0))->map(function (int $daysAgo) use ($activityRows) {
+            $date = now()->subDays($daysAgo);
+            $items = $activityRows->get($date->toDateString(), collect());
+
+            return [
+                'day' => $date->format('M j'),
+                'deploys' => $items->count(),
+                'failed' => $items->where('status', 'failed')->count(),
+            ];
+        })->values();
+
+        $team = $user->teams()->where('teams.id', $teamId)->first();
+
+        return response()->json([
+            'team' => $team ? [
+                'id' => $team->id,
+                'uuid' => $team->uuid,
+                'name' => $team->name,
+                'description' => $team->description,
+                'created_at' => optional($team->created_at)?->toIso8601String(),
+            ] : null,
+            'projects' => $projects->map(fn (Project $project) => [
+                'uuid' => $project->uuid,
+                'name' => $project->name,
+                'description' => $project->description,
+                'created_at' => optional($project->created_at)?->toIso8601String(),
+                'updated_at' => optional($project->updated_at)?->toIso8601String(),
+                'environments' => $project->environments->map(fn ($environment) => [
+                    'uuid' => $environment->uuid,
+                    'name' => $environment->name,
+                ])->values(),
+            ])->values(),
+            'applications' => $applications->map(fn (Application $application) => [
+                'uuid' => $application->uuid,
+                'name' => $application->name,
+                'description' => $application->description,
+                'fqdn' => $application->fqdn,
+                'git_repository' => $application->git_repository,
+                'git_branch' => $application->git_branch,
+                'build_pack' => $application->build_pack,
+                'status' => $application->status,
+                'created_at' => optional($application->created_at)?->toIso8601String(),
+                'updated_at' => optional($application->updated_at)?->toIso8601String(),
+            ])->values(),
+            'databases' => $databases->values(),
+            'services' => $services->values(),
+            'servers' => $servers->values(),
+            'deployments' => $deployments->values(),
+            'activity' => $activity,
+            'generated_at' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * The recent deployments of the team, without a history request per application.
+     */
+    public function recentDeployments(Request $request): JsonResponse
+    {
+        $teamId = $this->teamId();
+        $user = $request->user();
+        if ($teamId === null || ! $user) {
+            abort(401);
+        }
+
+        $validated = $request->validate([
+            'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
+        ]);
+
+        $projects = Project::whereTeamId($teamId)
+            ->when((int) $teamId === 0 && ! $user->canAccessSystemResources(), function ($query) use ($user) {
+                $query->where('space_owner_id', $user->id);
+            })
+            ->with(['environments:id,uuid,name,project_id'])
+            ->select('id', 'uuid')
+            ->get();
+
+        $environmentIds = $projects->flatMap->environments->pluck('id')->all();
+        $applications = empty($environmentIds)
+            ? collect()
+            : Application::ownedByCurrentTeamAPI($teamId)
+                ->whereIn('environment_id', $environmentIds)
+                ->select('id', 'uuid')
+                ->get();
+
+        $applicationIds = $applications->pluck('id')->map(fn ($id) => (string) $id)->all();
+        if (empty($applicationIds)) {
+            return response()->json(['deployments' => []]);
+        }
+
+        $deployments = ApplicationDeploymentQueue::ownedByTeam($teamId)
+            ->whereIn('application_id', $applicationIds)
+            ->latest('id')
+            ->limit($validated['limit'] ?? 60)
+            ->get(['id', 'application_id', 'application_name', 'deployment_uuid', 'status', 'commit', 'commit_message', 'created_at', 'finished_at', 'updated_at'])
+            ->map(fn (ApplicationDeploymentQueue $deployment) => [
+                'uuid' => $deployment->deployment_uuid,
+                'deployment_uuid' => $deployment->deployment_uuid,
+                'application_uuid' => $applications->firstWhere('id', $deployment->application_id)?->uuid,
+                'application_name' => $deployment->application_name,
+                'status' => $deployment->status,
+                'commit' => $deployment->commit,
+                'commit_message' => $deployment->commit_message,
+                'created_at' => optional($deployment->created_at)?->toIso8601String(),
+                'finished_at' => optional($deployment->finished_at)?->toIso8601String(),
+                'updated_at' => optional($deployment->updated_at)?->toIso8601String(),
+            ])->values();
+
+        return response()->json(['deployments' => $deployments]);
     }
 
     public function live(Request $request): StreamedResponse|JsonResponse

@@ -80,7 +80,7 @@ export function DeploymentsChart({ data }: { data: DeployActivityPoint[] }) {
         <svg
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
-          className="h-[230px] w-full touch-none overflow-visible"
+          className="h-[230px] w-full touch-none overflow-visible text-foreground"
           onMouseMove={onMove}
           onMouseLeave={() => setHover(null)}
           role="img"
@@ -88,14 +88,14 @@ export function DeploymentsChart({ data }: { data: DeployActivityPoint[] }) {
         >
           <defs>
             <linearGradient id="deploy-area" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.42" />
-              <stop offset="55%" stopColor="#ffffff" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#a1a1aa" stopOpacity="0" />
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.3" />
+              <stop offset="55%" stopColor="currentColor" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="deploy-line" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#e4e4e7" />
-              <stop offset="55%" stopColor="#ffffff" />
-              <stop offset="100%" stopColor="#a1a1aa" />
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.45" />
+              <stop offset="55%" stopColor="currentColor" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0.55" />
             </linearGradient>
           </defs>
 
@@ -161,12 +161,12 @@ export function DeploymentsChart({ data }: { data: DeployActivityPoint[] }) {
                 x2={active.x}
                 y1={padTop}
                 y2={padTop + innerH}
-                stroke="#e4e4e7"
+                stroke="currentColor"
                 strokeOpacity="0.45"
                 strokeDasharray="3 4"
               />
-              <circle cx={active.x} cy={active.y} r="9" fill="#ffffff" fillOpacity="0.18" />
-              <circle cx={active.x} cy={active.y} r="4" fill="#e4e4e7" stroke="#fff" strokeWidth="1.5" />
+              <circle cx={active.x} cy={active.y} r="9" fill="currentColor" fillOpacity="0.16" />
+              <circle cx={active.x} cy={active.y} r="4" fill="currentColor" stroke="var(--background)" strokeWidth="1.5" />
             </g>
           )}
         </svg>

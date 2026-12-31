@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowUpRight, FolderKanban, Layers } from "lucide-react";
+import { ArrowUpRight, FolderKanban, FolderOpen, Layers, Sparkles } from "lucide-react";
+import { SummaryStrip } from "@/components/app/summary-strip";
 import { getProjects } from "@/lib/data";
 import { ErrorNotice } from "@/components/app/error-notice";
 import { formatRelativeTime } from "@/lib/utils";
@@ -30,9 +31,20 @@ export default function ProjectsPage() {
 
 async function ProjectsContent() {
   const { data: projects, ok, error } = await getProjects();
+  const environments = projects.reduce((sum, project) => sum + (project.environments?.length ?? 0), 0);
+  const described = projects.filter((project) => Boolean(project.description?.trim())).length;
 
   return (
     <>
+      <SummaryStrip
+        items={[
+          { label: "Projects", value: projects.length, detail: "grouping resources", icon: FolderKanban },
+          { label: "Environments", value: environments, detail: "production and preview", icon: Layers },
+          { label: "Documented", value: described, detail: "with a description", icon: FolderOpen },
+          { label: "Ready to ship", value: projects.length > 0 ? "Yes" : "Start", detail: "connect a repository", icon: Sparkles },
+        ]}
+      />
+
       {projects.length === 0 ? (
         <EmptyState
           icon={FolderKanban}
