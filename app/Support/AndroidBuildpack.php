@@ -11,29 +11,39 @@ namespace App\Support;
  */
 final class AndroidBuildpack
 {
-    public const DEFAULT_TASK = 'testDebugUnitTest assembleDebug';
+    public const DEFAULT_TASK = 'assembleDebug';
 
-    public const DEFAULT_COMPILE_SDK = '35';
+    public const DEFAULT_COMPILE_SDK = '36';
 
-    public const DEFAULT_BUILD_TOOLS = '35.0.0';
+    public const DEFAULT_BUILD_TOOLS = '36.0.0';
+
+    public const DEFAULT_NDK = '27.2.12479018';
+
+    public const MEDIA_NDK = '28.2.13676358';
+
+    public const CMAKE_VERSION = '3.22.1';
 
     public const CMDLINE_TOOLS_VERSION = '11076708';
 
     public static function dockerfile(?string $buildCommand = null): string
     {
         $run = self::gradleRunCommand($buildCommand);
+        $test = self::gradleTestCommand();
 
-        return str_replace('__ANDROID_GRADLE_RUN__', $run, <<<'DOCKERFILE'
+        $dockerfile = str_replace(['__ANDROID_GRADLE_RUN__', '__ANDROID_GRADLE_TEST__'], [$run, $test], <<<'DOCKERFILE'
 # syntax=docker/dockerfile:1
 FROM gradle:8.7-jdk17 AS build
 
-ARG ANDROID_COMPILE_SDK=35
-ARG ANDROID_BUILD_TOOLS=35.0.0
+ARG ANDROID_COMPILE_SDK=36
+ARG ANDROID_BUILD_TOOLS=36.0.0
+ARG ANDROID_NDK_VERSION=27.2.12479018
+ARG ANDROID_MEDIA_NDK_VERSION=28.2.13676358
+ARG ANDROID_CMAKE_VERSION=3.22.1
 ARG ANDROID_CMDLINE_TOOLS=11076708
 
 ENV ANDROID_SDK_ROOT=/opt/android-sdk \
     ANDROID_HOME=/opt/android-sdk \
-    GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx2048m -Dorg.gradle.daemon=false"
+    GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dorg.gradle.workers.max=2 -Dorg.gradle.daemon=false -Dkotlin.daemon.jvmargs=-Xmx1536m"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl unzip ca-certificates \
@@ -48,13 +58,17 @@ RUN mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools" \
 ENV PATH="$PATH:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools"
 
 RUN yes | sdkmanager --licenses > /dev/null \
-    && sdkmanager "platform-tools" "platforms;android-${ANDROID_COMPILE_SDK}" "build-tools;${ANDROID_BUILD_TOOLS}"
+    && sdkmanager "platform-tools" \
+        "platforms;android-34" "platforms;android-35" "platforms;android-${ANDROID_COMPILE_SDK}" \
+        "build-tools;34.0.0" "build-tools;35.0.0" "build-tools;${ANDROID_BUILD_TOOLS}" \
+        "ndk;${ANDROID_NDK_VERSION}" "ndk;${ANDROID_MEDIA_NDK_VERSION}" "cmake;${ANDROID_CMAKE_VERSION}"
 
 WORKDIR /workspace
 COPY . .
 
 RUN chmod +x ./gradlew 2>/dev/null || true
-RUN __ANDROID_GRADLE_RUN__
+RUN --mount=type=cache,target=/home/gradle/.gradle,sharing=locked __ANDROID_GRADLE_RUN__
+RUN --mount=type=cache,target=/home/gradle/.gradle,sharing=locked __ANDROID_GRADLE_TEST__ || true
 
 RUN mkdir -p /out/apk /out/tests \
     && find . -type f -name '*.apk' -exec cp {} /out/apk/ \; \
@@ -91,6 +105,8 @@ RUN printf '%s\n' \
 
 EXPOSE 80
 DOCKERFILE);
+
+        return $dockerfile;
     }
 
     /**
@@ -99,17 +115,26 @@ DOCKERFILE);
      */
     private static function gradleRunCommand(?string $buildCommand): string
     {
+        return self::gradleCommand($buildCommand, self::DEFAULT_TASK);
+    }
+
+    private static function gradleTestCommand(): string
+    {
+        return self::gradleCommand(null, 'testDebugUnitTest');
+    }
+
+    private static function gradleCommand(?string $buildCommand, string $defaultTask): string
+    {
         $command = trim((string) $buildCommand);
         if ($command === '') {
-            $command = self::DEFAULT_TASK;
+            $command = $defaultTask;
         }
 
         $command = str_replace(["\r", "\n"], ' ', $command);
+        $command = preg_replace('/^(?:\.\/)?gradlew?\s*/', '', $command) ?? $command;
 
-        if (preg_match('/^(?:\.\/)?gradlew?\b/', $command) === 1) {
-            return $command;
-        }
+        $flags = '--no-daemon --no-parallel --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=512m" -Dkotlin.daemon.jvmargs="-Xmx1536m"';
 
-        return 'if [ -x ./gradlew ]; then ./gradlew --no-daemon '.$command.'; else gradle --no-daemon '.$command.'; fi';
+        return 'if [ -x ./gradlew ]; then ./gradlew '.$flags.' '.$command.'; else gradle '.$flags.' '.$command.'; fi';
     }
 }

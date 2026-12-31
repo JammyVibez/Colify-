@@ -4,4 +4,6 @@ type: added
 Added Android APK builds with the Android SDK and build-tools
 
 - Android projects build a debug APK and unit-test report, then serve both from the deployment URL
+- Installs Android SDK 36, NDK, and CMake, and caches Gradle dependencies between builds
+- Builds the APK before the unit tests, so a failing test does not hide the APK
 - Available on Pro and Enterprise plans
