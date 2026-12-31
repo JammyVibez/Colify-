@@ -387,7 +387,7 @@ export function DeployWizard({ initialRepo, initialSource, plan, projects, serve
     "h-10 w-full appearance-none rounded-xl border border-input bg-surface-1 pl-3.5 pr-9 text-sm text-foreground outline-none transition-all focus-visible:border-primary/60 focus-visible:ring-4 focus-visible:ring-ring/25 disabled:opacity-50";
 
   const finished = deployStatus === "finished";
-  const failed = deployStatus === "failed" || deployStatus === "cancelled";
+  const failed = ["failed", "cancelled", "cancelled-by-user"].includes(deployStatus);
   const waiting = !finished && !failed && deployStatus === "queued";
 
   return (
