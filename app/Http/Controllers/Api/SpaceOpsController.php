@@ -8,6 +8,7 @@ use App\Models\Application;
 use App\Models\ApplicationDeploymentQueue;
 use App\Models\ApplicationPreview;
 use App\Models\EnvironmentVariable;
+use App\Models\GithubApp;
 use App\Models\Project;
 use App\Models\Service;
 use App\Models\SpaceAlertEvent;
@@ -300,6 +301,7 @@ class SpaceOpsController extends Controller
         $enabled = (bool) $data['enabled'];
         $user = $request->user()->fresh() ?? $request->user();
         $repository = $this->githubRepository($application);
+        $usesGithubApp = $this->usesGithubAppSource($application);
 
         if ($enabled) {
             if (! $repository) {
@@ -307,18 +309,22 @@ class SpaceOpsController extends Controller
                     'message' => 'Automatic deploy is available for GitHub repositories. Connect this application to a GitHub repository first.',
                 ], 422);
             }
-            if (blank($user->space_github_token)) {
+            if (! $usesGithubApp && blank($user->space_github_token)) {
                 return response()->json([
                     'message' => 'Connect GitHub in Settings so Space can create the push webhook for this repository.',
                 ], 422);
             }
 
-            try {
-                $this->ensureGithubWebhook($user, $application, $repository);
-            } catch (\Throwable $e) {
-                return response()->json([
-                    'message' => userErrorMessage($e),
-                ], 422);
+            if (filled($user->space_github_token)) {
+                try {
+                    $this->ensureGithubWebhook($user, $application, $repository);
+                } catch (\Throwable $e) {
+                    if (! $usesGithubApp) {
+                        return response()->json([
+                            'message' => userErrorMessage($e),
+                        ], 422);
+                    }
+                }
             }
         } elseif ($repository && filled($user->space_github_token)) {
             try {
@@ -991,7 +997,7 @@ class SpaceOpsController extends Controller
             'provider' => $repository ? 'github' : null,
             'repository' => $repository ? implode('/', $repository) : null,
             'branch' => $application->git_branch,
-            'github_connected' => filled($user->space_github_token),
+            'github_connected' => $this->usesGithubAppSource($application) || filled($user->space_github_token),
             'webhook_url' => $this->githubWebhookUrl(),
             'webhook' => null,
             'branch_note' => $application->git_branch
@@ -1002,6 +1008,20 @@ class SpaceOpsController extends Controller
 
         if (! $repository) {
             $payload['message'] = 'Automatic deploy is available for GitHub repositories.';
+
+            return $payload;
+        }
+
+        if ($this->usesGithubAppSource($application)) {
+            $payload['webhook'] = [
+                'configured' => true,
+                'id' => null,
+                'active' => true,
+                'events' => ['push'],
+                'url' => $this->githubWebhookUrl(),
+                'managed_by' => 'github-app',
+            ];
+            $payload['message'] = 'The GitHub App sends push events for this repository.';
 
             return $payload;
         }
@@ -1019,6 +1039,11 @@ class SpaceOpsController extends Controller
         }
 
         return $payload;
+    }
+
+    private function usesGithubAppSource(Application $application): bool
+    {
+        return $application->source_type === GithubApp::class && filled($application->source_id);
     }
 
     /**

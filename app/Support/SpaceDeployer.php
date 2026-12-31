@@ -142,9 +142,11 @@ final class SpaceDeployer
             try {
                 SpaceGithub::ensureRepositoryWebhook((string) $token, $fullName, $secret);
             } catch (Throwable $e) {
-                // A token without webhook scope can still deploy. Keep auto deploy
-                // off until the owner creates the hook from the application page.
-                $application->settings()->update(['is_auto_deploy_enabled' => false]);
+                // A GitHub App already delivers push events. For a deploy-key
+                // application, keep auto deploy off until the owner creates the hook.
+                if (! self::usesGithubApp($application)) {
+                    $application->settings()->update(['is_auto_deploy_enabled' => false]);
+                }
                 Log::warning('Space could not create the GitHub push webhook.', [
                     'application_uuid' => $application->uuid,
                     'repository' => $fullName,
@@ -162,6 +164,11 @@ final class SpaceDeployer
             'branch' => $application->git_branch,
             'build_pack' => $application->build_pack,
         ];
+    }
+
+    private static function usesGithubApp(Application $application): bool
+    {
+        return $application->source_type === GithubApp::class && filled($application->source_id);
     }
 
     public static function selectedServer(Project $project, ?string $serverUuid, ?User $user = null): Server

@@ -271,6 +271,36 @@ it('enables auto deploy and creates a signed GitHub push webhook', function () {
     });
 });
 
+it('enables auto deploy for a GitHub App application without a user token', function () {
+    Http::fake();
+
+    [$response, $user] = spaceOpsRegister('autodeploy-app@example.com');
+    $token = $response->json('token');
+
+    $this->withToken($token)->postJson('/api/v1/projects', ['name' => 'Auto Deploy App'])->assertCreated();
+    $project = Project::query()->where('space_owner_id', $user->id)->firstOrFail();
+    $application = Application::factory()->create([
+        'environment_id' => $project->environments()->firstOrFail()->id,
+        'space_owner_id' => $user->id,
+        'git_repository' => 'octocat/hello-world',
+        'git_branch' => 'main',
+        'source_type' => GithubApp::class,
+        'source_id' => 0,
+    ]);
+    $application->settings()->update(['is_auto_deploy_enabled' => false]);
+
+    $this->withToken($token)
+        ->postJson("/api/v1/space/ops/applications/{$application->uuid}/auto-deploy", ['enabled' => true])
+        ->assertOk()
+        ->assertJsonPath('enabled', true)
+        ->assertJsonPath('github_connected', true)
+        ->assertJsonPath('webhook.configured', true)
+        ->assertJsonPath('webhook.managed_by', 'github-app');
+
+    expect($application->fresh()->settings->is_auto_deploy_enabled)->toBeTrue();
+    Http::assertNothingSent();
+});
+
 it('disables auto deploy without calling GitHub', function () {
     Http::fake();
 
