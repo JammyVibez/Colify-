@@ -133,7 +133,7 @@ final class SpaceDeploymentProgress
         $reason = match (true) {
             $status === ApplicationDeploymentStatus::QUEUED->value && $currentBuildOnApplication => 'Waiting for the current build of '.($deployment->application_name ?: 'this application').' to finish.',
             $status === ApplicationDeploymentStatus::QUEUED->value && $capacity !== null && $running >= $capacity => "All {$capacity} build ".($capacity === 1 ? 'slot is' : 'slots are').' busy. This build starts as soon as one frees up.',
-            $status === ApplicationDeploymentStatus::QUEUED->value && $ahead === 0 => 'Next in line. Space starts this build now.',
+            $status === ApplicationDeploymentStatus::QUEUED->value && $ahead === 0 => 'Next in line. No other queued build is ahead of this one.',
             $status === ApplicationDeploymentStatus::QUEUED->value => "{$ahead} ".($ahead === 1 ? 'build is' : 'builds are').' ahead in the queue.',
             $status === ApplicationDeploymentStatus::IN_PROGRESS->value => 'Build is running.',
             default => null,
