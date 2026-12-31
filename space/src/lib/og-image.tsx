@@ -225,7 +225,7 @@ export function renderOgImage() {
               color: "#a1a1aa",
             }}
           >
-            <span>Git push → live in seconds · HTTPS included</span>
+            <span>Git push → live HTTPS deployment</span>
             <span style={{ fontFamily: "monospace", color: "#e4e4e7" }}>{SITE_URL.replace(/^https?:\/\//, "")}</span>
           </div>
         </div>

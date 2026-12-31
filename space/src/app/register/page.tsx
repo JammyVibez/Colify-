@@ -6,7 +6,7 @@ import { RegisterView } from "@/components/auth/register-view";
 
 export const metadata: Metadata = {
   title: "Create account",
-  description: "Create a free Space account and deploy your first app in seconds.",
+  description: "Create a free Space account and deploy your first app from a Git repository.",
   alternates: { canonical: "/register" },
 };
 

@@ -53,7 +53,7 @@ export function OnboardingChecklist({
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight">Get to your first deploy</h2>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            Four short steps. Most teams finish in under five minutes.
+            Four short steps from empty workspace to first deploy.
           </p>
         </div>
         <div className="flex items-center gap-3">

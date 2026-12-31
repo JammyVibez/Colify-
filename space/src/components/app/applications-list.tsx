@@ -52,7 +52,7 @@ export function ApplicationsList({ apps }: { apps: Application[] }) {
       <EmptyState
         icon={Rocket}
         title="No applications yet"
-        description="Deploy your first app from a Git repository. Space detects the stack and ships it in seconds."
+        description="Deploy your first app from a Git repository. Space detects the stack and queues the build."
         actionHref="/deploy"
         actionLabel="Deploy an app"
       />
