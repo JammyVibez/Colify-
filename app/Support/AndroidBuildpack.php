@@ -25,12 +25,266 @@ final class AndroidBuildpack
 
     public const CMDLINE_TOOLS_VERSION = '11076708';
 
+    private const ARTIFACT_PAGE = <<<'HTML'
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#09090b">
+<title>Android build artifacts</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #09090b;
+    --panel: rgba(24, 24, 27, .72);
+    --border: rgba(255, 255, 255, .09);
+    --text: #fafafa;
+    --muted: #a1a1aa;
+    --accent: #34d399;
+    --accent-2: #22d3ee;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(52, 211, 153, .16), transparent 60%),
+      radial-gradient(900px 500px at 90% 110%, rgba(34, 211, 238, .14), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, .035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, .035) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(circle at 50% 40%, black, transparent 72%);
+  }
+  .orb {
+    position: fixed;
+    width: 420px;
+    height: 420px;
+    border-radius: 999px;
+    filter: blur(80px);
+    opacity: .22;
+    pointer-events: none;
+    animation: float 14s ease-in-out infinite;
+  }
+  .orb-a { top: -140px; left: -120px; background: #10b981; }
+  .orb-b { right: -160px; bottom: -180px; background: #06b6d4; animation-delay: -7s; }
+  main {
+    position: relative;
+    width: min(760px, 100%);
+    padding: clamp(24px, 5vw, 48px);
+    border: 1px solid var(--border);
+    border-radius: 28px;
+    background: var(--panel);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06);
+    backdrop-filter: blur(20px);
+    animation: rise .7s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .brand-mark {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #04120d;
+    font-weight: 800;
+    letter-spacing: 0;
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 22px;
+    padding: 7px 12px;
+    border: 1px solid rgba(52, 211, 153, .28);
+    border-radius: 999px;
+    background: rgba(52, 211, 153, .08);
+    color: #a7f3d0;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, .6);
+    animation: pulse 2.2s ease-out infinite;
+  }
+  h1 {
+    margin: 16px 0 10px;
+    font-size: clamp(30px, 5vw, 44px);
+    line-height: 1.05;
+    letter-spacing: -.04em;
+  }
+  .lede {
+    margin: 0;
+    max-width: 56ch;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .actions {
+    display: grid;
+    gap: 10px;
+    margin-top: 28px;
+  }
+  .action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: rgba(39, 39, 42, .55);
+    color: var(--text);
+    text-decoration: none;
+    transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease;
+  }
+  .action:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, .22);
+    background: rgba(39, 39, 42, .8);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .25);
+  }
+  .action:focus-visible {
+    outline: 2px solid var(--accent-2);
+    outline-offset: 3px;
+  }
+  .action-primary {
+    border-color: transparent;
+    background: linear-gradient(135deg, #34d399, #22d3ee);
+    color: #04120d;
+    font-weight: 700;
+  }
+  .action-primary:hover {
+    background: linear-gradient(135deg, #6ee7b7, #67e8f9);
+  }
+  .action-title { display: block; font-size: 15px; }
+  .action-sub { display: block; margin-top: 3px; font-size: 12px; opacity: .72; font-weight: 400; }
+  .action-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, .12);
+  }
+  .action-primary .action-icon { background: rgba(4, 18, 13, .12); }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 26px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+  .chip {
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .chip strong { color: var(--text); font-weight: 600; }
+  footer {
+    margin-top: 18px;
+    color: #71717a;
+    font-size: 12px;
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(14px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(18px, 26px, 0); }
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, .55); }
+    70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+  }
+  @media (max-width: 520px) {
+    body { padding: 14px; }
+    main { border-radius: 22px; }
+    .action { padding: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="orb orb-a"></div>
+<div class="orb orb-b"></div>
+<main>
+  <div class="brand"><span class="brand-mark">S</span> Space builds</div>
+  <div class="status"><span class="status-dot"></span> APK ready</div>
+  <h1>Your Android build is live.</h1>
+  <p class="lede">Install the debug APK on a device or emulator, or open the Gradle unit-test report to inspect the build.</p>
+  <div class="actions">
+    <a class="action action-primary" href="/apk/" download>
+      <span><span class="action-title">Download APK</span><span class="action-sub">Signed debug package, ready to install</span></span>
+      <span class="action-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      </span>
+    </a>
+    <a class="action" href="/tests/">
+      <span><span class="action-title">Open unit-test reports</span><span class="action-sub">Gradle HTML report</span></span>
+      <span class="action-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
+      </span>
+    </a>
+  </div>
+  <div class="meta">
+    <span class="chip">SDK <strong>__SDK__</strong></span>
+    <span class="chip">Build tools <strong>__BUILD_TOOLS__</strong></span>
+    <span class="chip">NDK <strong>__NDK__</strong></span>
+  </div>
+  <footer>Built by Space with the Android SDK and build-tools.</footer>
+</main>
+</body>
+</html>
+HTML;
+
     public static function dockerfile(?string $buildCommand = null): string
     {
         $run = self::gradleRunCommand($buildCommand);
         $test = self::gradleTestCommand();
+        $page = str_replace(
+            ['__SDK__', '__BUILD_TOOLS__', '__NDK__'],
+            [self::DEFAULT_COMPILE_SDK, self::DEFAULT_BUILD_TOOLS, self::DEFAULT_NDK],
+            self::ARTIFACT_PAGE,
+        );
 
-        $dockerfile = str_replace(['__ANDROID_GRADLE_RUN__', '__ANDROID_GRADLE_TEST__'], [$run, $test], <<<'DOCKERFILE'
+        $dockerfile = str_replace(['__ANDROID_GRADLE_RUN__', '__ANDROID_GRADLE_TEST__', '__ARTIFACT_PAGE_BASE64__'], [$run, $test, base64_encode($page)], <<<'DOCKERFILE'
 # syntax=docker/dockerfile:1
 FROM gradle:8.7-jdk17 AS build
 
@@ -74,18 +328,7 @@ RUN mkdir -p /out/apk /out/tests \
     && find . -type f -name '*.apk' -exec cp {} /out/apk/ \; \
     && find . -path '*/build/reports/tests/*' -type f -exec cp --parents {} /out/tests/ \;
 
-RUN printf '%s\n' \
-    '<!doctype html>' \
-    '<html lang="en">' \
-    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' \
-    '<title>Android build artifacts</title>' \
-    '<style>body{font-family:system-ui,sans-serif;margin:0;background:#0a0a0a;color:#fafafa;display:grid;place-items:center;min-height:100vh}main{width:min(680px,90vw);padding:32px;border:1px solid #27272a;border-radius:24px;background:#111113}h1{font-size:26px;margin:0 0 8px}p{color:#a1a1aa;line-height:1.6}a{display:block;padding:14px 16px;margin-top:12px;border:1px solid #3f3f46;border-radius:14px;color:#fafafa;text-decoration:none;background:#18181b}a:hover{border-color:#71717a}code{color:#d4d4d8}</style></head>' \
-    '<body><main><h1>Android build artifacts</h1>' \
-    '<p>Download the APK to install it on a device or emulator. Open the test report to inspect the Gradle unit-test results.</p>' \
-    '<a href="/apk/">Download APK</a>' \
-    '<a href="/tests/">Open unit-test reports</a>' \
-    '<p style="margin-top:24px;font-size:13px">Built by <code>Space</code> with the Android SDK and build-tools.</p>' \
-    '</main></body></html>' > /out/index.html
+RUN printf '%s' '__ARTIFACT_PAGE_BASE64__' | base64 -d > /out/index.html
 
 FROM nginx:1.27-alpine
 

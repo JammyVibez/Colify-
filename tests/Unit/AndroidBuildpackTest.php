@@ -37,3 +37,18 @@ it('wraps a Gradle task with the wrapper fallback and memory limits', function (
         ->toContain('-Xmx2048m')
         ->toContain('-Xmx1536m');
 });
+
+it('serves a polished artifact page with the APK and test report', function () {
+    $dockerfile = AndroidBuildpack::dockerfile();
+
+    preg_match("/printf '%s' '([^']+)' \| base64 -d/", $dockerfile, $match);
+    $page = base64_decode($match[1] ?? '');
+
+    expect($dockerfile)->not->toContain('__ARTIFACT_PAGE_BASE64__')
+        ->and($page)->toContain('APK ready')
+        ->toContain('Download APK')
+        ->toContain('Open unit-test reports')
+        ->toContain('SDK <strong>36</strong>')
+        ->toContain('prefers-reduced-motion')
+        ->toContain('Space builds');
+});
